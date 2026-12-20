@@ -1,25 +1,45 @@
-/** Minimal Alexa response shape (no ask-sdk dependency). */
-export type Response = {
-  outputSpeech?: { type: "PlainText"; text: string };
-  reprompt?: { outputSpeech: { type: "PlainText"; text: string } };
-  shouldEndSession?: boolean;
+export type PlainSpeech = { type: "PlainText"; text: string };
+
+export type AudioPlayerPlayDirective = {
+  type: "AudioPlayer.Play";
+  playBehavior: "REPLACE_ALL";
+  audioItem: {
+    stream: {
+      url: string;
+      token: string;
+      offsetInMilliseconds: number;
+    };
+  };
 };
 
-/** Short spoken acknowledgements — always finish well under Alexa's ~8s limit. */
+export type AudioPlayerStopDirective = {
+  type: "AudioPlayer.Stop";
+};
+
+export type AlexaDirective = AudioPlayerPlayDirective | AudioPlayerStopDirective;
+
+export type Response = {
+  outputSpeech?: PlainSpeech;
+  reprompt?: { outputSpeech: PlainSpeech };
+  shouldEndSession?: boolean;
+  directives?: AlexaDirective[];
+};
+
 export const SPEECH = {
-  welcome:
-    "Chief of staff here. What should I take care of?",
-  help:
-    "Say something like: what's on my calendar tomorrow, or draft a reply to Alex. I'll wake chief of staff and get started.",
-  goodbye: "Okay. Goodbye.",
-  fallback:
-    "I didn't catch that. Try asking about your calendar, or tell me what to draft.",
-  ackSuccess: "On it — I've woken chief of staff.",
-  ackEmptyQuery:
-    "What should I ask chief of staff? For example, what's on my calendar tomorrow.",
-  ackWakeFailed:
-    "I couldn't reach chief of staff — try again from the app.",
+  welcome: "Chief aquí. ¿Qué necesitas?",
+  help: "Di un pedido para Chief. Para Linxis, empieza con que Linxis. Para música o un cuento del robot, pide que lo ponga.",
+  goodbye: "Hasta luego.",
+  fallback: "No te entendí. Pide algo a Chief, o pide música del robot.",
+  ackEmptyQuery: "¿Qué le pido a Chief?",
+  ackWakeFailed: "No pude enlazar con el bot. Prueba otra vez desde la app.",
+  audioFailed: "No pude obtener el audio del puente.",
+  audioRejected: "Esa URL de audio no es válida.",
+  resumeFailed: "No hay audio para reanudar.",
 } as const;
+
+export function ackForBot(displayName: string): string {
+  return `Listo, ${displayName} ya está en eso.`;
+}
 
 export function speak(
   text: string,
@@ -46,7 +66,28 @@ export function speak(
   return response;
 }
 
-/** Full Alexa skill response envelope (what the HTTPS endpoint returns). */
+export function playDirective(
+  url: string,
+  token: string,
+  offsetInMilliseconds: number,
+): AudioPlayerPlayDirective {
+  return {
+    type: "AudioPlayer.Play",
+    playBehavior: "REPLACE_ALL",
+    audioItem: {
+      stream: {
+        url,
+        token,
+        offsetInMilliseconds,
+      },
+    },
+  };
+}
+
+export function stopDirective(): AudioPlayerStopDirective {
+  return { type: "AudioPlayer.Stop" };
+}
+
 export function skillResponse(response: Response): {
   version: string;
   response: Response;
@@ -55,4 +96,8 @@ export function skillResponse(response: Response): {
     version: "1.0",
     response,
   };
+}
+
+export function emptySkillResponse(): { version: string; response: Response } {
+  return { version: "1.0", response: {} };
 }

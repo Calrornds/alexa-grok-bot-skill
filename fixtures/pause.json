@@ -1,0 +1,36 @@
+{
+  "version": "1.0",
+  "session": {
+    "new": false,
+    "sessionId": "amzn1.echo-api.session.test-pause",
+    "application": { "applicationId": "amzn1.ask.skill.test-app-id" },
+    "user": { "userId": "amzn1.ask.account.test-user" }
+  },
+  "context": {
+    "System": {
+      "application": { "applicationId": "amzn1.ask.skill.test-app-id" },
+      "user": { "userId": "amzn1.ask.account.test-user" },
+      "device": {
+        "deviceId": "amzn1.ask.device.test",
+        "supportedInterfaces": { "AudioPlayer": {} }
+      },
+      "apiEndpoint": "https://api.amazonalexa.com"
+    },
+    "AudioPlayer": {
+      "token": "https://bridge.example/audio/track.mp3",
+      "offsetInMilliseconds": 1200,
+      "playerActivity": "PLAYING"
+    }
+  },
+  "request": {
+    "type": "IntentRequest",
+    "requestId": "amzn1.echo-api.request.test-pause",
+    "timestamp": "2026-10-05T21:00:25Z",
+    "locale": "es-ES",
+    "intent": {
+      "name": "AMAZON.PauseIntent",
+      "confirmationStatus": "NONE",
+      "slots": {}
+    }
+  }
+}

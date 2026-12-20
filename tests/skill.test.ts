@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { loadConfig } from "../src/config.js";
-import { SPEECH } from "../src/speech.js";
+import { isAllowedBridgeAudioUrl } from "../src/robot-audio.js";
+import { routeVoiceQuery } from "../src/routing.js";
+import { SPEECH, ackForBot } from "../src/speech.js";
 import { wakeCos, VOICE_MODE, VOICE_POLICY } from "../src/wake.js";
 import { createApp } from "../src/server.js";
 import { handleHttpRequest } from "../src/http-app.js";
@@ -101,7 +103,7 @@ describe("Alexa request → response shape", () => {
       loadFixture("ask-intent.json"),
     );
     expect(result.version).toBe("1.0");
-    expect(speechText(result)).toBe(SPEECH.ackSuccess);
+    expect(speechText(result)).toBe("Listo, Chief ya está en eso.");
     expect(result.response.shouldEndSession).toBe(true);
   });
 
@@ -161,7 +163,7 @@ describe("voice read-only policy", () => {
         testConfig({ MOCK_COS: "0", COS_WEBHOOK_URL: "https://example.com/hook", COS_WEBHOOK_KEY: "k" }),
         loadFixture("ask-intent.json"),
       );
-      expect(speechText(result)).toBe(SPEECH.ackSuccess);
+      expect(speechText(result)).toBe("Listo, Chief ya está en eso.");
       const body = JSON.parse(String((fetchImpl.mock.calls[0]![1] as RequestInit).body));
       expect(body).toMatchObject({ mode: "read-only", policy: VOICE_POLICY, source: "alexa" });
       expect(body.message.startsWith(VOICE_POLICY)).toBe(true);
@@ -181,8 +183,9 @@ describe("voice read-only policy", () => {
     expect(body.policy).toContain("needs the owner's explicit confirm in chat first");
   });
 
-  it("spoken ack text is unchanged", () => {
-    expect(SPEECH.ackSuccess).toBe("On it — I've woken chief of staff.");
+  it("spoken ack names the routed bot in Spanish", async () => {
+    const result = await handleAlexaRequest(testConfig(), loadFixture("ask-intent.json"));
+    expect(speechText(result)).toBe("Listo, Chief ya está en eso.");
   });
 });
 
@@ -334,7 +337,7 @@ describe("HTTP /alexa skip-verify path", () => {
     const json = (await res.json()) as {
       response: { outputSpeech?: { ssml?: string }; shouldEndSession?: boolean };
     };
-    expect(speechText(json)).toBe(SPEECH.ackSuccess);
+    expect(speechText(json)).toBe("Listo, Chief ya está en eso.");
     expect(json.response.shouldEndSession).toBe(true);
   });
 
@@ -387,7 +390,7 @@ describe("HTTP /alexa skip-verify path", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(speechText(JSON.parse(response.body))).toBe(SPEECH.ackSuccess);
+    expect(speechText(JSON.parse(response.body))).toBe("Listo, Chief ya está en eso.");
   });
 });
 
@@ -433,7 +436,7 @@ describe("HTTP /alexa skill application ID check", () => {
         liveWakeConfig(),
       );
       expect(res.status).toBe(200);
-      expect(speechText(await res.json())).toBe(SPEECH.ackSuccess);
+      expect(speechText(await res.json())).toBe("Listo, Chief ya está en eso.");
       expect(spy).toHaveBeenCalledOnce();
     });
   });
@@ -444,7 +447,7 @@ describe("HTTP /alexa skill application ID check", () => {
         postAlexa(loadFixture("ask-intent.json")),
         liveWakeConfig(),
       );
-      expect(speechText(await res.json())).toBe("On it — I've woken chief of staff.");
+      expect(speechText(await res.json())).toBe("Listo, Chief ya está en eso.");
       const [, init] = spy.mock.calls[0]!;
       const body = JSON.parse(String((init as RequestInit).body));
       expect(body.mode).toBe("read-only");
@@ -594,6 +597,278 @@ describe("Cloudflare Worker entry", () => {
       },
     );
     expect(res.status).toBe(200);
-    expect(speechText(await res.json())).toBe(SPEECH.ackSuccess);
+    expect(speechText(await res.json())).toBe("Listo, Chief ya está en eso.");
   });
 });
+
+function askWithQuery(query: string) {
+  const envelope = loadFixture("ask-intent.json") as {
+    request: { intent: { slots: { query: { value?: string } } } };
+  };
+  envelope.request.intent.slots.query.value = query;
+  return envelope;
+}
+
+describe("active bot routing", () => {
+  it("defaults to Chief and strips Linxis / Lingxis prefixes", () => {
+    const bots = testConfig().bots;
+    expect(routeVoiceQuery("qué hay para hoy", bots)).toMatchObject({
+      query: "qué hay para hoy",
+      bot: { id: "chief" },
+    });
+    expect(routeVoiceQuery("que Linxis: qué hay listo", bots)).toMatchObject({
+      query: "qué hay listo",
+      bot: { id: "linxis", displayName: "Linxis" },
+    });
+    expect(routeVoiceQuery("que Lingxis: revisa el radar", bots)).toMatchObject({
+      query: "revisa el radar",
+      bot: { id: "linxis" },
+    });
+  });
+
+  it("routes a configured extra bot and leaves unknown prefixes on Chief", () => {
+    const config = testConfig({
+      NEMO_WEBHOOK_URL: "https://example.com/nemo",
+      NEMO_WEBHOOK_KEY: "nemo-key",
+    });
+    expect(routeVoiceQuery("que Nemo: lee el cuento", config.bots)).toMatchObject({
+      query: "lee el cuento",
+      bot: { id: "nemo" },
+    });
+    expect(routeVoiceQuery("que Otro: sigue", config.bots).bot.id).toBe("chief");
+  });
+
+  it("AskIntent que Linxis wakes the Linxis webhook and speaks the Linxis ack", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
+    const original = globalThis.fetch;
+    globalThis.fetch = fetchImpl as unknown as typeof fetch;
+    try {
+      const result = await handleAlexaRequest(
+        testConfig({
+          MOCK_COS: "0",
+          COS_WEBHOOK_URL: "https://example.com/chief",
+          COS_WEBHOOK_KEY: "chief-key",
+          LINXIS_WEBHOOK_URL: "https://example.com/linxis",
+          LINXIS_WEBHOOK_KEY: "linxis-key",
+        }),
+        askWithQuery("que Linxis: qué hay listo para revisar"),
+      );
+      expect(speechText(result)).toBe(ackForBot("Linxis"));
+      expect(fetchImpl).toHaveBeenCalledOnce();
+      expect(String(fetchImpl.mock.calls[0]![0])).toBe("https://example.com/linxis");
+      const body = JSON.parse(String((fetchImpl.mock.calls[0]![1] as RequestInit).body));
+      expect(body.query).toBe("qué hay listo para revisar");
+      expect(body.mode).toBe("read-only");
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it("leaves an unknown spoken prefix on Chief with the full phrase", () => {
+    const config = testConfig();
+    expect(config.bots.map((bot) => bot.id)).toEqual(["chief", "linxis"]);
+    const routed = routeVoiceQuery("que Nadie: resumen del radar", config.bots);
+    expect(routed.bot.id).toBe("chief");
+    expect(routed.query).toBe("que Nadie: resumen del radar");
+  });
+
+  it("skill models and current design docs list only active bots", () => {
+    const roots = [
+      "skill-package/skill.json",
+      "skill-package/interactionModels/custom/es-ES.json",
+      "skill-package/interactionModels/custom/en-US.json",
+      "skill-package/interactionModels/custom/en-GB.json",
+      "docs/DISENO-MVP.md",
+      "docs/DISENO-MVP.en.md",
+    ];
+    for (const rel of roots) {
+      const text = readFileSync(join(__dirname, "..", rel), "utf8");
+      expect(text.toLowerCase()).toMatch(/chief/);
+      expect(text.toLowerCase()).toMatch(/linxis/);
+    }
+  });
+});
+
+describe("robot music station", () => {
+  const BRIDGE = "https://bridge.example/now";
+  const AUDIO = "https://bridge.example/audio/track.mp3";
+
+  function bridgeConfig(overrides: Record<string, string | undefined> = {}) {
+    return testConfig({
+      ROBOT_BRIDGE_URL: BRIDGE,
+      ROBOT_BRIDGE_TOKEN: "bridge-token",
+      CF_ACCESS_CLIENT_ID: "cf-id",
+      CF_ACCESS_CLIENT_SECRET: "cf-secret",
+      ...overrides,
+    });
+  }
+
+  async function withFetchJson<T>(
+    payload: unknown,
+    fn: (spy: ReturnType<typeof vi.fn>) => Promise<T>,
+    status = 200,
+  ): Promise<T> {
+    const spy = vi.fn(async () => new Response(JSON.stringify(payload), { status }));
+    const original = globalThis.fetch;
+    globalThis.fetch = spy as unknown as typeof fetch;
+    try {
+      return await fn(spy);
+    } finally {
+      globalThis.fetch = original;
+    }
+  }
+
+  it("PlayRobotAudioIntent returns AudioPlayer.Play for a same-origin HTTPS URL", async () => {
+    await withFetchJson({ url: AUDIO, token: "track-1" }, async (spy) => {
+      const res = await handleHttpRequest(
+        new Request("http://127.0.0.1/alexa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(loadFixture("play-robot-audio.json")),
+        }),
+        bridgeConfig(),
+      );
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as {
+        response: {
+          shouldEndSession?: boolean;
+          directives?: Array<{
+            type: string;
+            playBehavior?: string;
+            audioItem?: { stream?: { url?: string; token?: string; offsetInMilliseconds?: number } };
+          }>;
+        };
+      };
+      expect(json.response.shouldEndSession).toBe(true);
+      expect(json.response.directives?.[0]).toMatchObject({
+        type: "AudioPlayer.Play",
+        playBehavior: "REPLACE_ALL",
+        audioItem: {
+          stream: {
+            url: AUDIO,
+            token: AUDIO,
+            offsetInMilliseconds: 0,
+          },
+        },
+      });
+      const called = new URL(String(spy.mock.calls[0]![0]));
+      expect(called.origin + called.pathname).toBe(BRIDGE);
+      expect(called.searchParams.get("q")).toBe("la música del robot");
+      const headers = (spy.mock.calls[0]![1] as RequestInit).headers as Record<string, string>;
+      expect(headers.Authorization).toBe("Bearer bridge-token");
+      expect(headers["CF-Access-Client-Id"]).toBe("cf-id");
+      expect(headers["CF-Access-Client-Secret"]).toBe("cf-secret");
+    });
+  });
+
+  it("rejects HTTP or foreign-origin audio URLs with a spoken error", async () => {
+    expect(isAllowedBridgeAudioUrl("http://bridge.example/audio/track.mp3", BRIDGE)).toBe(false);
+    expect(isAllowedBridgeAudioUrl("https://evil.example/track.mp3", BRIDGE)).toBe(false);
+    expect(isAllowedBridgeAudioUrl(AUDIO, BRIDGE)).toBe(true);
+
+    await withFetchJson({ url: "http://bridge.example/audio/track.mp3" }, async () => {
+      const result = await handleAlexaRequest(
+        bridgeConfig(),
+        loadFixture("play-robot-audio.json"),
+      );
+      expect(speechText(result)).toBe(SPEECH.audioRejected);
+      expect((result.response as { directives?: unknown }).directives).toBeUndefined();
+    });
+
+    await withFetchJson({ url: "https://evil.example/track.mp3" }, async () => {
+      const result = await handleAlexaRequest(
+        bridgeConfig(),
+        loadFixture("play-robot-audio.json"),
+      );
+      expect(speechText(result)).toBe(SPEECH.audioRejected);
+    });
+  });
+
+  it("Pause, Stop, and Cancel return AudioPlayer.Stop", async () => {
+    for (const name of ["AMAZON.PauseIntent", "AMAZON.StopIntent", "AMAZON.CancelIntent"]) {
+      const envelope = loadFixture("pause.json") as {
+        request: { intent: { name: string } };
+      };
+      envelope.request.intent.name = name;
+      const result = await handleAlexaRequest(testConfig(), envelope);
+      expect(
+        (result.response as { directives?: Array<{ type: string }> }).directives,
+      ).toEqual([{ type: "AudioPlayer.Stop" }]);
+    }
+  });
+
+  it("ResumeIntent replays the last validated token and offset", async () => {
+    const envelope = loadFixture("pause.json") as {
+      request: { intent: { name: string } };
+    };
+    envelope.request.intent.name = "AMAZON.ResumeIntent";
+    const result = await handleAlexaRequest(bridgeConfig(), envelope);
+    expect(
+      (result.response as { directives?: Array<{ audioItem?: { stream?: { offsetInMilliseconds?: number; url?: string } } }> })
+        .directives?.[0]?.audioItem?.stream,
+    ).toMatchObject({ url: AUDIO, offsetInMilliseconds: 1200 });
+  });
+
+  it("AudioPlayer playback events return 200 with an empty Alexa body", async () => {
+    const types = [
+      "AudioPlayer.PlaybackStarted",
+      "AudioPlayer.PlaybackFinished",
+      "AudioPlayer.PlaybackStopped",
+      "AudioPlayer.PlaybackNearlyFinished",
+      "AudioPlayer.PlaybackFailed",
+    ];
+    for (const type of types) {
+      const envelope = loadFixture("playback-started.json") as {
+        request: { type: string };
+      };
+      envelope.request.type = type;
+      const res = await handleHttpRequest(
+        new Request("http://127.0.0.1/alexa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(envelope),
+        }),
+        testConfig({ SKILL_APPLICATION_ID: "amzn1.ask.skill.test-app-id" }),
+      );
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ version: "1.0", response: {} });
+    }
+  });
+});
+
+describe("Voice Monkey", () => {
+  it("does not wait for Voice Monkey before returning the Alexa ack", async () => {
+    let release: (() => void) | undefined;
+    const hung = new Promise<Response>((resolve) => {
+      release = () => resolve(new Response("{}", { status: 200 }));
+    });
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("voice-monkey")) return hung;
+      return new Response("{}", { status: 200 });
+    });
+    const original = globalThis.fetch;
+    globalThis.fetch = fetchImpl as unknown as typeof fetch;
+    try {
+      const started = Date.now();
+      const result = await handleAlexaRequest(
+        testConfig({
+          MOCK_COS: "0",
+          COS_WEBHOOK_URL: "https://example.com/chief",
+          VOICE_MONKEY_URL: "https://example.com/voice-monkey",
+          VOICE_MONKEY_TOKEN: "vm-token",
+          VOICE_MONKEY_DEVICE: "echo",
+        }),
+        loadFixture("ask-intent.json"),
+      );
+      expect(speechText(result)).toBe("Listo, Chief ya está en eso.");
+      expect(Date.now() - started).toBeLessThan(1000);
+      expect(fetchImpl.mock.calls.some((call) => String(call[0]).includes("voice-monkey"))).toBe(
+        true,
+      );
+    } finally {
+      release?.();
+      globalThis.fetch = original;
+    }
+  });
+});
+

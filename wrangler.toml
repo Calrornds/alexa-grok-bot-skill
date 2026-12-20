@@ -4,8 +4,7 @@ compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
 
 # Production: signature verify ON (do not set DEV_SKIP_VERIFY).
-# Secrets: `npx wrangler secret put CHIEF_WEBHOOK_KEY` (and LINXIS_*, ROBOT_BRIDGE_*, VOICE_MONKEY_*).
-# COS_WEBHOOK_URL / COS_WEBHOOK_KEY remain accepted as Chief aliases.
+# Secrets: use `npx wrangler secret put COS_WEBHOOK_KEY` (and optionally COS_WEBHOOK_URL).
 # Never commit real webhook keys.
 
 [vars]

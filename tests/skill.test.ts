@@ -87,6 +87,18 @@ describe("loadConfig", () => {
     expect(config.skipVerify).toBe(false);
     expect(config.mockCos).toBe(false);
   });
+
+  it("maps COS_WEBHOOK_URL and COS_WEBHOOK_KEY onto Chief", () => {
+    const config = loadConfig({
+      NODE_ENV: "test",
+      COS_WEBHOOK_URL: "https://example.com/chief",
+      COS_WEBHOOK_KEY: "chief-key",
+    });
+    expect(config.bots.find((bot) => bot.id === "chief")).toMatchObject({
+      url: "https://example.com/chief",
+      key: "chief-key",
+    });
+  });
 });
 
 describe("Alexa request → response shape", () => {

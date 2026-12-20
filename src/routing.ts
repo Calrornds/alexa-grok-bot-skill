@@ -37,7 +37,7 @@ export function defaultBot(bots: BotTarget[]): BotTarget {
 export function routeVoiceQuery(rawQuery: string, bots: BotTarget[]): RoutedQuery {
   const query = rawQuery.trim();
   const chief = defaultBot(bots);
-  const match = /^que\s+([^:]+):\s*(.*)$/i.exec(query);
+  const match = /^que\s+([^\s:]+)(?::\s*|\s+|$)(.*)$/i.exec(query);
   if (!match) {
     return { bot: chief, query };
   }

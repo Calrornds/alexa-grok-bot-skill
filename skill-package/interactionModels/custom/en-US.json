@@ -14,8 +14,6 @@
             "ask {query}",
             "to {query}",
             "about {query}",
-            "que linxis {query}",
-            "que lingxis {query}",
             "{query}"
           ]
         },

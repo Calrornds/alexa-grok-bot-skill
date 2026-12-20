@@ -63,9 +63,9 @@ function speechText(result: {
 }
 
 describe("loadConfig", () => {
-  it("enables mock mode when COS_WEBHOOK_URL is unset", () => {
+  it("does not force mock mode merely because COS_WEBHOOK_URL is unset", () => {
     const config = testConfig({ MOCK_COS: undefined, COS_WEBHOOK_URL: undefined });
-    expect(config.mockCos).toBe(true);
+    expect(config.mockCos).toBe(false);
     expect(config.skipVerify).toBe(true);
   });
 
@@ -636,6 +636,14 @@ describe("active bot routing", () => {
       query: "revisa el radar",
       bot: { id: "linxis" },
     });
+    expect(routeVoiceQuery("que Linxis qué hay listo", bots)).toMatchObject({
+      query: "qué hay listo",
+      bot: { id: "linxis" },
+    });
+    expect(routeVoiceQuery("que Lingxis revisa el radar", bots)).toMatchObject({
+      query: "revisa el radar",
+      bot: { id: "linxis" },
+    });
   });
 
   it("routes a configured extra bot and leaves unknown prefixes on Chief", () => {
@@ -676,6 +684,47 @@ describe("active bot routing", () => {
     }
   });
 
+  it("AskIntent que Linxis without a colon still wakes Linxis", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
+    const original = globalThis.fetch;
+    globalThis.fetch = fetchImpl as unknown as typeof fetch;
+    try {
+      const result = await handleAlexaRequest(
+        testConfig({
+          MOCK_COS: "0",
+          COS_WEBHOOK_URL: "https://example.com/chief",
+          LINXIS_WEBHOOK_URL: "https://example.com/linxis",
+        }),
+        askWithQuery("que Linxis qué hay listo para revisar"),
+      );
+      expect(speechText(result)).toBe(ackForBot("Linxis"));
+      expect(String(fetchImpl.mock.calls[0]![0])).toBe("https://example.com/linxis");
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it("wakes Linxis even when the Chief webhook URL is unset", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
+    const original = globalThis.fetch;
+    globalThis.fetch = fetchImpl as unknown as typeof fetch;
+    try {
+      const result = await handleAlexaRequest(
+        testConfig({
+          MOCK_COS: "0",
+          COS_WEBHOOK_URL: undefined,
+          LINXIS_WEBHOOK_URL: "https://example.com/linxis",
+        }),
+        askWithQuery("que Linxis: qué hay listo"),
+      );
+      expect(speechText(result)).toBe(ackForBot("Linxis"));
+      expect(fetchImpl).toHaveBeenCalledOnce();
+      expect(String(fetchImpl.mock.calls[0]![0])).toBe("https://example.com/linxis");
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it("leaves an unknown spoken prefix on Chief with the full phrase", () => {
     const config = testConfig();
     expect(config.bots.map((bot) => bot.id)).toEqual(["chief", "linxis"]);
@@ -685,18 +734,26 @@ describe("active bot routing", () => {
   });
 
   it("skill models and current design docs list only active bots", () => {
-    const roots = [
+    const docsAndManifest = [
       "skill-package/skill.json",
-      "skill-package/interactionModels/custom/es-ES.json",
-      "skill-package/interactionModels/custom/en-US.json",
-      "skill-package/interactionModels/custom/en-GB.json",
       "docs/DISENO-MVP.md",
       "docs/DISENO-MVP.en.md",
     ];
-    for (const rel of roots) {
+    for (const rel of docsAndManifest) {
       const text = readFileSync(join(__dirname, "..", rel), "utf8");
       expect(text.toLowerCase()).toMatch(/chief/);
       expect(text.toLowerCase()).toMatch(/linxis/);
+    }
+    for (const rel of [
+      "skill-package/interactionModels/custom/es-ES.json",
+      "skill-package/interactionModels/custom/en-US.json",
+      "skill-package/interactionModels/custom/en-GB.json",
+    ]) {
+      const text = readFileSync(join(__dirname, "..", rel), "utf8");
+      expect(text).toMatch(/AskIntent/);
+      expect(text).toMatch(/PlayRobotAudioIntent/);
+      expect(text).not.toMatch(/que linxis \{query\}/i);
+      expect(text).not.toMatch(/que lingxis \{query\}/i);
     }
   });
 });
@@ -770,7 +827,26 @@ describe("robot music station", () => {
       expect(headers.Authorization).toBe("Bearer bridge-token");
       expect(headers["CF-Access-Client-Id"]).toBe("cf-id");
       expect(headers["CF-Access-Client-Secret"]).toBe("cf-secret");
+      expect((spy.mock.calls[0]![1] as RequestInit).redirect).toBe("error");
     });
+  });
+
+  it("does not follow a bridge redirect or forward CF-Access headers", async () => {
+    const spy = vi.fn(async () => {
+      throw new TypeError("redirect");
+    });
+    const original = globalThis.fetch;
+    globalThis.fetch = spy as unknown as typeof fetch;
+    try {
+      const result = await handleAlexaRequest(
+        bridgeConfig(),
+        loadFixture("play-robot-audio.json"),
+      );
+      expect(speechText(result)).toBe(SPEECH.audioFailed);
+      expect((spy.mock.calls[0]![1] as RequestInit).redirect).toBe("error");
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 
   it("rejects HTTP or foreign-origin audio URLs with a spoken error", async () => {

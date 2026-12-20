@@ -32,9 +32,9 @@ Por defecto, Chief.
 
 Dentro de la consulta:
 
-- `que Linxis: <pedido>` → Linxis
-- `que Lingxis: <pedido>` → Linxis
-- `que <Bot>: <pedido>` → ese bot, solo si está en el mapa de entorno
+- `que Linxis: <pedido>` o `que Linxis <pedido>` → Linxis
+- `que Lingxis: <pedido>` o `que Lingxis <pedido>` → Linxis
+- `que <Bot>: <pedido>` o `que <Bot> <pedido>` → ese bot, solo si está en el mapa de entorno
 
 Un prefijo que no coincide con un bot activo se queda en Chief, con la frase completa.
 

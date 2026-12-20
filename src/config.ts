@@ -223,7 +223,6 @@ export function loadConfig(env: EnvMap = process.env): AppConfig {
   }
 
   const bots = loadBots(env);
-  const chief = bots.find((bot) => bot.id === "chief");
 
   return {
     port: Number.parseInt(env.PORT ?? "43127", 10),
@@ -231,7 +230,7 @@ export function loadConfig(env: EnvMap = process.env): AppConfig {
     skipVerify,
     skillApplicationId: env.SKILL_APPLICATION_ID || undefined,
     bots,
-    mockCos: truthy(env.MOCK_COS) || !chief?.url,
+    mockCos: truthy(env.MOCK_COS),
     cosWebhookTimeoutMs,
     robotBridge: loadRobotBridge(env),
     voiceMonkey: loadVoiceMonkey(env),

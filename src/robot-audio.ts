@@ -78,6 +78,7 @@ export async function fetchBridgeAudio(
     const response = await fetchImpl(requestUrl, {
       method: "GET",
       headers,
+      redirect: "error",
       signal: controller.signal,
     });
     if (!response.ok) return { ok: false, reason: "unreachable" };

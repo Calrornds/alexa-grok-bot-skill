@@ -32,9 +32,9 @@ Chief by default.
 
 Inside the request:
 
-- `que Linxis: <request>` → Linxis
-- `que Lingxis: <request>` → Linxis
-- `que <Bot>: <request>` → that bot, only when it is in the environment map
+- `que Linxis: <request>` or `que Linxis <request>` → Linxis
+- `que Lingxis: <request>` or `que Lingxis <request>` → Linxis
+- `que <Bot>: <request>` or `que <Bot> <request>` → that bot, only when it is in the environment map
 
 A prefix that does not match an active bot stays with Chief, with the full phrase.
 

@@ -7,9 +7,8 @@ export type WakePayload = {
 
 export const VOICE_MODE = "read-only" as const;
 export const VOICE_POLICY =
-  "Voice request via Alexa: speaker is not verified. Only look things up, summarise and answer in chat. Anything that sends, deletes, buys, accepts or changes something needs the owner's explicit confirm in chat first.";
+  "Voice request via Alexa: speaker is not verified. Only look things up, summarise and answer in chat. Anything that sends, deletes, buys, accepts or changes something needs the owner's explicit confirm in chat first. Sensitive topics stay in chat and are not spoken aloud.";
 
-/** Body actually POSTed to CoS: always carries the read-only voice policy. */
 export type WakeBody = WakePayload & {
   mode: typeof VOICE_MODE;
   policy: string;
@@ -38,11 +37,6 @@ export type WakeCosOptions = {
   log?: (message: string, data?: unknown) => void;
 };
 
-/**
- * Fire-and-forget wake of the CoS Grok Bot webhook.
- * 200 means the routine *woke*, not that the bot finished.
- * Never wait for agent completion — there is no sync reply path.
- */
 export async function wakeCos(
   payload: WakePayload,
   options: WakeCosOptions,
@@ -78,7 +72,7 @@ export async function wakeCos(
 
     if (!response.ok) {
       const bodyText = await response.text().catch(() => "");
-      log("CoS webhook non-OK", { status: response.status, bodyText });
+      log("bot webhook non-OK", { status: response.status, bodyText });
       return {
         ok: false,
         mocked: false,
@@ -86,11 +80,11 @@ export async function wakeCos(
       };
     }
 
-    log("CoS webhook woke", { status: response.status });
+    log("bot webhook woke", { status: response.status });
     return { ok: true, mocked: false, status: response.status };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    log("CoS webhook failed", { error: message });
+    log("bot webhook failed", { error: message });
     return { ok: false, mocked: false, error: message };
   } finally {
     clearTimeout(timer);

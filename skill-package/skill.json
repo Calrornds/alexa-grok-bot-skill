@@ -2,41 +2,42 @@
   "manifest": {
     "publishingInformation": {
       "locales": {
-        "en-US": {
-          "name": "Chief Bot",
-          "summary": "Wake your Grok Bot (or any webhook bot) from an Echo. Speaks a short ack; the real work happens async.",
-          "description": "Private skill. Say: Alexa, ask chief bot what's on my calendar tomorrow. The skill sends your request to your bot's webhook as read-only and acknowledges immediately. It does not wait for the bot to finish or speak the final answer. Built by Debbie O'Brien.",
+        "es-ES": {
+          "name": "Chief",
+          "summary": "Habla con Chief y los bots activos desde un Echo. El acuse es corto; el trabajo sigue en el chat.",
+          "description": "Skill privada en Development. Di: Alexa, dile a Chief qué hay para hoy. La skill manda el pedido al webhook del bot en modo solo lectura y acusa al momento. También puede pedir al Echo que reproduzca audio HTTPS del puente del robot.",
           "examplePhrases": [
-            "Alexa, open chief bot",
-            "Alexa, ask chief bot what's on my calendar tomorrow",
-            "Alexa, ask chief bot about my meetings this afternoon"
+            "Alexa, dile a Chief qué hay para hoy",
+            "Alexa, pregunta a Chief que Linxis: qué hay listo para revisar",
+            "Alexa, pide a Chief que ponga la música del robot"
           ],
-          "keywords": [
-            "chief bot",
-            "grok",
-            "calendar",
-            "assistant"
-          ]
+          "keywords": ["chief", "linxis", "grok", "robot"]
+        },
+        "en-US": {
+          "name": "Chief",
+          "summary": "Talk to Chief and the active bots from an Echo. Speaks a short ack; the real work happens in chat.",
+          "description": "Private Development skill. Voice requests go to Chief by default, or to Linxis with the spoken prefix. The Echo can also play HTTPS audio from the robot bridge.",
+          "examplePhrases": [
+            "Alexa, ask chief what's on today",
+            "Alexa, ask chief que Linxis: what's ready to review",
+            "Alexa, ask chief to play the robot audio"
+          ],
+          "keywords": ["chief", "linxis", "grok", "robot"]
         },
         "en-GB": {
-          "name": "Chief Bot",
-          "summary": "Wake your Grok Bot (or any webhook bot) from an Echo. Speaks a short ack; the real work happens async.",
-          "description": "Private skill. Say: Alexa, ask chief bot what's on my calendar tomorrow. The skill sends your request to your bot's webhook as read-only and acknowledges immediately. It does not wait for the bot to finish or speak the final answer. Built by Debbie O'Brien.",
+          "name": "Chief",
+          "summary": "Talk to Chief and the active bots from an Echo. Speaks a short ack; the real work happens in chat.",
+          "description": "Private Development skill. Voice requests go to Chief by default, or to Linxis with the spoken prefix. The Echo can also play HTTPS audio from the robot bridge.",
           "examplePhrases": [
-            "Alexa, open chief bot",
-            "Alexa, ask chief bot what's on my calendar tomorrow",
-            "Alexa, ask chief bot about my meetings this afternoon"
+            "Alexa, ask chief what's on today",
+            "Alexa, ask chief que Linxis: what's ready to review",
+            "Alexa, ask chief to play the robot audio"
           ],
-          "keywords": [
-            "chief bot",
-            "grok",
-            "calendar",
-            "assistant"
-          ]
+          "keywords": ["chief", "linxis", "grok", "robot"]
         }
       },
       "isAvailableWorldwide": false,
-      "testingInstructions": "Enable Testing on this skill, link an Echo to the same Amazon developer account, set the HTTPS endpoint to the deployed service. Use mock mode (MOCK_COS=1) first, then set COS_WEBHOOK_URL + COS_WEBHOOK_KEY.",
+      "testingInstructions": "Enable Testing on this skill, link an Echo to the same Amazon developer account, set the HTTPS endpoint to the deployed Worker. Use mock mode first, then set Chief and Linxis webhook secrets.",
       "category": "ORGANIZERS_AND_ASSISTANTS",
       "distributionCountries": []
     },
@@ -45,7 +46,7 @@
         "endpoint": {
           "uri": "https://<your-worker>.<your-subdomain>.workers.dev/alexa"
         },
-        "interfaces": []
+        "interfaces": [{ "type": "AUDIO_PLAYER" }]
       }
     },
     "manifestVersion": "1.0",
@@ -56,6 +57,10 @@
       "isExportCompliant": true,
       "containsAds": false,
       "locales": {
+        "es-ES": {
+          "privacyPolicyUrl": "https://example.com/privacy",
+          "termsOfUseUrl": "https://example.com/terms"
+        },
         "en-US": {
           "privacyPolicyUrl": "https://example.com/privacy",
           "termsOfUseUrl": "https://example.com/terms"

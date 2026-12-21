@@ -17,6 +17,7 @@ SKILL_APPLICATION_ID = "amzn1.ask.skill.<your-skill-id>"
 
 # Optional non-secret settings (override in dashboard if needed):
 # COS_WEBHOOK_TIMEOUT_MS = "6000"
+# ROBOT_BRIDGE_URL = "https://<robot-bridge-placeholder>/audio"
 
 # Workers Observability
 [observability]

@@ -1,6 +1,18 @@
-import type { AppConfig } from "./config.js";
-import { SPEECH } from "./speech.js";
+import type { AppConfig, BotTarget } from "./config.js";
+import { fetchBridgeAudio, isAllowedBridgeAudioUrl } from "./robot-audio.js";
+import { isSensitiveVoiceQuery, routeVoiceQuery } from "./routing.js";
+import {
+  SPEECH,
+  ackForBot,
+  emptySkillResponse,
+  playDirective,
+  skillResponse,
+  speak,
+  stopDirective,
+  type Response as AlexaResponse,
+} from "./speech.js";
 import { AlexaVerifyError, verifyAlexaRequest } from "./verify.js";
+import { announceVoiceMonkey } from "./voice-monkey.js";
 import { wakeCos, type WakePayload } from "./wake.js";
 
 export type EnvLike = Record<string, string | undefined>;
@@ -19,11 +31,18 @@ type AlexaEnvelope = {
     System?: {
       application?: { applicationId?: string };
     };
+    AudioPlayer?: {
+      token?: string;
+      offsetInMilliseconds?: number;
+      playerActivity?: string;
+    };
   };
   request?: {
     type?: string;
     requestId?: string;
     timestamp?: string;
+    token?: string;
+    offsetInMilliseconds?: number;
     intent?: {
       name?: string;
       slots?: Record<string, AlexaSlot | undefined>;
@@ -31,45 +50,30 @@ type AlexaEnvelope = {
   };
 };
 
+type SkillEnvelope = {
+  version: string;
+  response: AlexaResponse;
+};
+
+const AUDIO_PLAYER_EVENTS = new Set([
+  "AudioPlayer.PlaybackStarted",
+  "AudioPlayer.PlaybackFinished",
+  "AudioPlayer.PlaybackStopped",
+  "AudioPlayer.PlaybackNearlyFinished",
+  "AudioPlayer.PlaybackFailed",
+]);
+
 function alexaSpeech(
   text: string,
   options: { endSession?: boolean; reprompt?: string } = {},
-) {
-  const endSession = options.endSession ?? true;
-  const response: Record<string, unknown> = {
-    outputSpeech: {
-      type: "PlainText",
-      text,
-    },
-    shouldEndSession: endSession,
-  };
-  if (options.reprompt) {
-    response.reprompt = {
-      outputSpeech: {
-        type: "PlainText",
-        text: options.reprompt,
-      },
-    };
-  }
-  return {
-    version: "1.0",
-    response,
-  };
+): SkillEnvelope {
+  return skillResponse(speak(text, options));
 }
 
 function jsonResponse(status: number, body: unknown): Response {
   const text = JSON.stringify(body);
   if (typeof text !== "string") {
-    const fallback = JSON.stringify({
-      version: "1.0",
-      response: {
-        outputSpeech: {
-          type: "PlainText",
-          text: SPEECH.ackWakeFailed,
-        },
-        shouldEndSession: true,
-      },
-    });
+    const fallback = JSON.stringify(alexaSpeech(SPEECH.ackWakeFailed));
     return new Response(fallback, {
       status: 200,
       headers: {
@@ -98,7 +102,6 @@ function healthBody(config: AppConfig) {
   };
 }
 
-/** applicationId from context.System (preferred) or session (fallback). */
 export function envelopeApplicationId(envelope: AlexaEnvelope): string | undefined {
   return (
     envelope.context?.System?.application?.applicationId ??
@@ -107,18 +110,10 @@ export function envelopeApplicationId(envelope: AlexaEnvelope): string | undefin
   );
 }
 
-/**
- * True when production is missing SKILL_APPLICATION_ID — fail closed and
- * reject every /alexa request until it is configured.
- */
 function skillIdMisconfigured(config: AppConfig): boolean {
   return config.nodeEnv === "production" && !config.skillApplicationId;
 }
 
-/**
- * Skill ID check. When an ID is configured it is always enforced; outside
- * production with no ID configured, local fixtures are allowed through.
- */
 function applicationIdAllowed(
   config: AppConfig,
   envelope: AlexaEnvelope,
@@ -137,17 +132,119 @@ function slotValue(
   return raw.trim();
 }
 
-/**
- * Manual Alexa request dispatcher (no SDK dependency).
- * Always returns schema-valid Alexa JSON Alexa can speak.
- */
+function playResponse(url: string, token: string, offset: number): SkillEnvelope {
+  return skillResponse({
+    shouldEndSession: true,
+    directives: [playDirective(url, token, offset)],
+  });
+}
+
+function stopResponse(): SkillEnvelope {
+  return skillResponse({
+    shouldEndSession: true,
+    directives: [stopDirective()],
+  });
+}
+
+async function wakeBot(
+  config: AppConfig,
+  bot: BotTarget,
+  query: string,
+  requestId: string,
+  timestamp: string,
+): Promise<SkillEnvelope> {
+  const payload: WakePayload = {
+    query,
+    source: "alexa",
+    requestId,
+    timestamp,
+  };
+
+  const allowMock =
+    (config.mockCos || !bot.url) && config.nodeEnv !== "production";
+  if (config.nodeEnv === "production" && !bot.url) {
+    console.error("[wake] webhook URL missing in production", { bot: bot.id });
+    return alexaSpeech(SPEECH.ackWakeFailed, { endSession: true });
+  }
+
+  const result = await wakeCos(payload, {
+    url: bot.url,
+    key: bot.key,
+    mock: allowMock,
+    timeoutMs: config.cosWebhookTimeoutMs,
+    log: (message, data) => {
+      console.log(`[wake] ${message}`, data ?? "");
+    },
+  });
+
+  console.log("[wake] result", {
+    bot: bot.id,
+    ok: result.ok,
+    mocked: result.mocked,
+    status: "status" in result ? result.status : undefined,
+    error: "error" in result ? result.error : undefined,
+  });
+
+  if (!result.ok) {
+    return alexaSpeech(SPEECH.ackWakeFailed, { endSession: true });
+  }
+
+  const ack = ackForBot(bot.displayName);
+  if (!isSensitiveVoiceQuery(query)) {
+    announceVoiceMonkey(config.voiceMonkey, ack);
+  }
+  return alexaSpeech(ack, { endSession: true });
+}
+
+async function playFromBridge(
+  config: AppConfig,
+  spokenQuery: string,
+): Promise<SkillEnvelope> {
+  const fetched = await fetchBridgeAudio(
+    config.robotBridge,
+    spokenQuery,
+    config.cosWebhookTimeoutMs,
+  );
+  if (!fetched.ok) {
+    const text =
+      fetched.reason === "rejected" ? SPEECH.audioRejected : SPEECH.audioFailed;
+    return alexaSpeech(text, { endSession: true });
+  }
+  return playResponse(fetched.audio.url, fetched.audio.url, 0);
+}
+
+async function resumePlayback(
+  config: AppConfig,
+  envelope: AlexaEnvelope,
+): Promise<SkillEnvelope> {
+  const token = envelope.context?.AudioPlayer?.token;
+  const offset = envelope.context?.AudioPlayer?.offsetInMilliseconds ?? 0;
+  const bridgeUrl = config.robotBridge?.url;
+  if (token && bridgeUrl && isAllowedBridgeAudioUrl(token, bridgeUrl)) {
+    return playResponse(token, token, offset);
+  }
+  const fetched = await fetchBridgeAudio(
+    config.robotBridge,
+    "",
+    config.cosWebhookTimeoutMs,
+  );
+  if (fetched.ok) {
+    return playResponse(fetched.audio.url, fetched.audio.url, offset);
+  }
+  return alexaSpeech(SPEECH.resumeFailed, { endSession: true });
+}
+
 async function handleAlexaEnvelope(
   config: AppConfig,
   envelope: AlexaEnvelope,
-): Promise<ReturnType<typeof alexaSpeech>> {
+): Promise<SkillEnvelope> {
   const request = envelope.request;
   const type = request?.type ?? "";
   const intentName = request?.intent?.name ?? "";
+
+  if (AUDIO_PLAYER_EVENTS.has(type)) {
+    return emptySkillResponse();
+  }
 
   if (type === "LaunchRequest") {
     return alexaSpeech(SPEECH.welcome, {
@@ -162,48 +259,46 @@ async function handleAlexaEnvelope(
 
   if (type === "IntentRequest") {
     if (intentName === "AskIntent" || intentName === "AMAZON.SearchQuery") {
-      const query = slotValue(request?.intent?.slots, "query");
-      if (!query) {
+      const rawQuery = slotValue(request?.intent?.slots, "query");
+      if (!rawQuery) {
         return alexaSpeech(SPEECH.ackEmptyQuery, {
           endSession: false,
           reprompt: SPEECH.ackEmptyQuery,
         });
       }
 
-      const payload: WakePayload = {
-        query,
-        source: "alexa",
-        requestId: request?.requestId ?? "unknown",
-        timestamp: request?.timestamp ?? new Date().toISOString(),
-      };
-
-      // Production must never pretend a mock wake succeeded.
-      const allowMock = config.mockCos && config.nodeEnv !== "production";
-      if (config.nodeEnv === "production" && !config.cosWebhookUrl) {
-        console.error("[wake] COS_WEBHOOK_URL missing in production");
-        return alexaSpeech(SPEECH.ackWakeFailed, { endSession: true });
+      const routed = routeVoiceQuery(rawQuery, config.bots);
+      if (!routed.query) {
+        return alexaSpeech(SPEECH.ackEmptyQuery, {
+          endSession: false,
+          reprompt: SPEECH.ackEmptyQuery,
+        });
       }
 
-      const result = await wakeCos(payload, {
-        url: config.cosWebhookUrl,
-        key: config.cosWebhookKey,
-        mock: allowMock,
-        timeoutMs: config.cosWebhookTimeoutMs,
-        log: (message, data) => {
-          console.log(`[wake] ${message}`, data ?? "");
-        },
-      });
+      return wakeBot(
+        config,
+        routed.bot,
+        routed.query,
+        request?.requestId ?? "unknown",
+        request?.timestamp ?? new Date().toISOString(),
+      );
+    }
 
-      console.log("[wake] result", {
-        ok: result.ok,
-        mocked: result.mocked,
-        status: "status" in result ? result.status : undefined,
-        error: "error" in result ? result.error : undefined,
-      });
+    if (intentName === "PlayRobotAudioIntent") {
+      const spoken = slotValue(request?.intent?.slots, "query");
+      return playFromBridge(config, spoken);
+    }
 
-      return alexaSpeech(result.ok ? SPEECH.ackSuccess : SPEECH.ackWakeFailed, {
-        endSession: true,
-      });
+    if (
+      intentName === "AMAZON.PauseIntent" ||
+      intentName === "AMAZON.StopIntent" ||
+      intentName === "AMAZON.CancelIntent"
+    ) {
+      return stopResponse();
+    }
+
+    if (intentName === "AMAZON.ResumeIntent") {
+      return resumePlayback(config, envelope);
     }
 
     if (intentName === "AMAZON.HelpIntent") {
@@ -211,13 +306,6 @@ async function handleAlexaEnvelope(
         endSession: false,
         reprompt: SPEECH.help,
       });
-    }
-
-    if (
-      intentName === "AMAZON.StopIntent" ||
-      intentName === "AMAZON.CancelIntent"
-    ) {
-      return alexaSpeech(SPEECH.goodbye, { endSession: true });
     }
 
     if (intentName === "AMAZON.FallbackIntent") {
@@ -246,12 +334,6 @@ async function handleAlexaEnvelope(
   });
 }
 
-/**
- * Framework-agnostic HTTP handler shared by Cloudflare Worker and Express.
- *
- * Alexa skill endpoint: POST /alexa
- * Health: GET /health (and /healthz alias)
- */
 export async function handleHttpRequest(
   request: Request,
   config: AppConfig,
@@ -333,8 +415,6 @@ export async function handleHttpRequest(
         return jsonResponse(400, { error: "invalid_alexa_signature" });
       }
       console.error("[alexa] handler error", err);
-      // Still return valid Alexa JSON so Test doesn't show INVALID_RESPONSE
-      // when our code throws after verify.
       return jsonResponse(200, alexaSpeech(SPEECH.ackWakeFailed));
     }
   }

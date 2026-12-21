@@ -1,0 +1,43 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "chief",
+      "intents": [
+        {
+          "name": "AskIntent",
+          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
+          "samples": [
+            "qué hay para hoy {query}",
+            "qué hay {query}",
+            "pregunta {query}",
+            "dile {query}",
+            "pídele {query}",
+            "pide {query}",
+            "{query}"
+          ]
+        },
+        {
+          "name": "PlayRobotAudioIntent",
+          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
+          "samples": [
+            "pon la música",
+            "pon música",
+            "pon el audio del robot",
+            "pon un cuento",
+            "reproduce la música",
+            "reproduce un cuento",
+            "pon {query}"
+          ]
+        },
+        { "name": "AMAZON.PauseIntent", "samples": [] },
+        { "name": "AMAZON.ResumeIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] },
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] }
+      ],
+      "types": []
+    }
+  }
+}

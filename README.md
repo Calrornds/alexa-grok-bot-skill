@@ -4,7 +4,7 @@ Habla con tus bots desde un Amazon Echo. Di «Alexa, dile a Chief qué hay para 
 
 Esta skill es para ti si instalas o usas el servicio en Cloudflare y un Echo. El nombre de invocación es **Chief**. Por defecto el pedido va a Chief. Linxis se alcanza con el prefijo hablado `que Linxis:` o `que Lingxis:`. También puedes pedir que el Echo reproduzca audio del robot.
 
-English version: [README.en.md](./README.en.md).
+Versión en inglés: [README.en.md](./README.en.md).
 
 Guías:
 
@@ -24,10 +24,13 @@ Cualquier persona cerca del Echo puede hablarle. Alexa no comprueba quién habl�
 Necesitas Node 22 o superior, una cuenta de Cloudflare, una cuenta de desarrollador de Amazon, y la URL y la clave del webhook de Chief. Si vas a usar Linxis, música del robot o Voice Monkey, ten también esos datos.
 
 1. Crea la skill en la [consola de desarrollador de Alexa](https://developer.amazon.com/alexa/console/ask): Create Skill, Custom, Provision your own.
-2. Pega el modelo de `skill-package/interactionModels/custom/es-ES.json`. El nombre de invocación es `chief`. Añade también `en-US.json` y `en-GB.json` si tu Echo está en inglés. En Interfaces, activa Audio Player, la reproducción de audio de Alexa. Guarda y pulsa **Build Model**.
-3. Copia el skill ID (`amzn1.ask.skill.…`).
-4. Pon ese ID en `wrangler.toml`, en `[vars]`, clave `SKILL_APPLICATION_ID`. No es un secreto. Si falta, el servicio rechaza todas las peticiones.
-5. Instala, entra en Cloudflare y guarda los secretos:
+2. Pega el modelo de `skill-package/interactionModels/custom/es-ES.json`. El nombre de invocación es `chief`.
+3. Añade también `en-US.json` y `en-GB.json` si tu Echo está en inglés.
+4. En Interfaces, activa Audio Player, la reproducción de audio de Alexa.
+5. Guarda y pulsa **Build Model**.
+6. Copia el skill ID (`amzn1.ask.skill.…`).
+7. Pon ese ID en `wrangler.toml`, en `[vars]`, clave `SKILL_APPLICATION_ID`. No es un secreto. Si falta, el servicio rechaza todas las peticiones.
+8. Instala, entra en Cloudflare y guarda los secretos:
 
    ```bash
    npm ci
@@ -40,11 +43,12 @@ Necesitas Node 22 o superior, una cuenta de Cloudflare, una cuenta de desarrolla
 
    Si ya tenías `COS_WEBHOOK_URL` y `COS_WEBHOOK_KEY`, siguen valiendo para Chief. No hace falta repetirlos si ya pusiste `CHIEF_*`.
 
-6. Si vas a reproducir audio del robot, guarda también `ROBOT_BRIDGE_URL`. El token y las claves de Cloudflare Access son opcionales: `ROBOT_BRIDGE_TOKEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`.
-7. Publica con `npm run deploy`. Wrangler muestra `https://<tu-worker>.<tu-subdominio>.workers.dev`.
-8. En la consola, Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa`. Elige la opción SSL de subdominio con certificado comodín. Guarda.
-9. En la pestaña Test, pon Development. Escribe «dile a Chief qué hay para hoy». Deberías oír «Listo, Chief ya está en eso.»
-10. El idioma de la skill tiene que coincidir con el del Echo, y el Echo tiene que estar en la misma cuenta de Amazon. Si no, Alexa no encuentra la skill.
+9. Si vas a reproducir audio del robot, guarda también `ROBOT_BRIDGE_URL`. El token y las claves de Cloudflare Access son opcionales: `ROBOT_BRIDGE_TOKEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`.
+10. Publica con `npm run deploy`. Wrangler muestra `https://<tu-worker>.<tu-subdominio>.workers.dev`.
+11. En la consola, Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa`. Elige la opción SSL de subdominio con certificado comodín. Guarda.
+12. En la pestaña Test, pon Development. Escribe «dile a Chief qué hay para hoy». Deberías oír «Listo, Chief ya está en eso.»
+
+Antes de probar: el idioma de la skill tiene que coincidir con el del Echo, y el Echo tiene que estar en la misma cuenta de Amazon. Si no, Alexa no encuentra la skill.
 
 Luego, en el Echo: «Alexa, dile a Chief qué hay para hoy.»
 
@@ -73,20 +77,20 @@ Si el pedido llega bien, oyes «Listo, Chief ya está en eso.» o «Listo, Linxi
 
 Chief y Linxis siempre están en la lista. Un bot extra entra si pones su URL de webhook.
 
-- Pares `NEMO_WEBHOOK_URL` y `NEMO_WEBHOOK_KEY` para un bot llamado Nemo. El prefijo hablado es el nombre en mayúsculas de esa variable, sin `_WEBHOOK_URL`.
+- Pares `NEMO_WEBHOOK_URL` y `NEMO_WEBHOOK_KEY` para un bot llamado Nemo. Para llamarlo, di `que Nemo`, igual que con Linxis. El nombre sale de la variable sin `_WEBHOOK_URL`.
 - O `BOT_WEBHOOKS_JSON`, por ejemplo `{"Nemo":{"url":"https://…","key":"…"}}`. En ese JSON puedes añadir `aliases` si Alexa transcribe el nombre de otra forma.
 
 Los secretos no van al repositorio.
 
 ## Audio del robot
 
-Di «Alexa, pide a Chief que ponga la música del robot», «pon un cuento» o «pon la música». El Echo pide la URL de audio al puente y la reproduce. Deberías oír ese audio en el Echo.
+Di «Alexa, pide a Chief que ponga la música del robot». Con la skill abierta, también puedes decir «pon un cuento» o «pon la música». El Echo pide la URL de audio al puente del robot, el servicio que le entrega el audio, y la reproduce. Deberías oír ese audio en el Echo.
 
 Pausa, para, cancela o reanuda con los controles normales de Alexa.
 
-Si el puente no responde, oyes «No pude obtener el audio del puente.» Si la URL no es HTTPS del mismo origen que el puente, oyes «Esa URL de audio no es válida.» Si no hay nada que reanudar, oyes «No hay audio para reanudar.»
+Si el puente no responde, oyes «No pude obtener el audio del puente.» Si la URL no es HTTPS o no está en el mismo sitio web que el puente, el mismo dominio, oyes «Esa URL de audio no es válida.» Si no hay nada que reanudar, oyes «No hay audio para reanudar.»
 
-Pendiente: este repositorio no incluye el puente del robot. La reproducción solo funciona si ese servicio devuelve una URL HTTPS del mismo origen.
+Pendiente: este repositorio no incluye el puente del robot. La reproducción solo funciona si ese servicio devuelve una URL HTTPS del mismo sitio web que el puente.
 
 ## Voice Monkey
 
@@ -117,7 +121,7 @@ Vista previa en Cloudflare: `cp .dev.vars.example .dev.vars` y `npm run dev:work
 - Cada petición comprueba la firma de Amazon y la hora. Si falla, se rechaza.
 - El skill ID tiene que coincidir con `SKILL_APPLICATION_ID`.
 - Las URL y claves viven en secretos de Wrangler, nunca en git.
-- El audio solo se acepta si es HTTPS y del mismo origen que `ROBOT_BRIDGE_URL`.
+- El audio solo se acepta si es HTTPS y está en el mismo sitio web que `ROBOT_BRIDGE_URL`.
 
 ## Qué no hace
 

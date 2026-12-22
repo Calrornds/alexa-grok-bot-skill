@@ -55,13 +55,13 @@ Inside the request:
 - `que Lingxis: <request>` or `que Lingxis <request>`: Linxis
 - `que <Bot>: <request>` or `que <Bot> <request>`: that bot, only when it is configured
 
-If the prefix matches, the bot receives only the rest of the request. If you say the prefix and nothing else, Alexa asks «¿Qué le pido a Chief?», including when you named Linxis.
+If the prefix matches, the bot receives only the rest of the request. If you say the prefix and nothing else, Alexa asks «¿Qué le pido a Chief?», even if you named Linxis.
 
 A prefix that does not match a configured bot stays with Chief, with the full phrase.
 
 Chief and Linxis are always on the list, even if their webhook is missing. In production, if the chosen bot has no URL, Alexa says «No pude enlazar con el bot. Prueba otra vez desde la app.»
 
-Map from bot to webhook secrets. Secrets do not go in the repository.
+Secrets do not go in the repository. Which secret each bot uses:
 
 Variables:
 
@@ -104,7 +104,7 @@ Bridge response:
 { "url": "https://<bridge-origin>/...", "token": "<optional>" }
 ```
 
-Only `url` with scheme `https` and the same origin as `ROBOT_BRIDGE_URL` is accepted. Any other URL is refused and Alexa says «Esa URL de audio no es válida.» If the bridge does not answer, Alexa says «No pude obtener el audio del puente.»
+Only an HTTPS `url` on the same website as `ROBOT_BRIDGE_URL` is accepted. Any other URL is refused and Alexa says «Esa URL de audio no es válida.» If the bridge does not answer, Alexa says «No pude obtener el audio del puente.»
 
 If the URL is valid, Alexa receives the play order, replaces whatever was playing, starts at millisecond 0, and stores that same URL as the track mark. The bridge's optional `token` is not used for playback.
 
@@ -112,7 +112,7 @@ If the URL is valid, Alexa receives the play order, replaces whatever was playin
 
 Pause, stop, and cancel stop playback. Alexa says nothing.
 
-Resume uses the mark and the point where the audio was, if that mark is still an HTTPS URL on the bridge origin. If not, it asks the bridge for the URL again and resumes at that same point. If that also fails, Alexa says «No hay audio para reanudar.»
+Resume uses the mark and the point where the audio was, if that mark is still an HTTPS URL on the same website as the bridge. If not, it asks the bridge for the URL again and resumes at that same point. If that also fails, Alexa says «No hay audio para reanudar.»
 
 Alexa's notices that audio started, finished, stopped, is about to finish, or failed get a valid empty response. This skill does not queue the next track.
 
@@ -123,9 +123,9 @@ An old phone at home receives bridge audio over the internet and passes it to th
 ## Build checklist
 
 1. Create the Chief webhooks and, if you will use them, Linxis and any other bot.
-2. Store the service secrets, including `SKILL_APPLICATION_ID`.
+2. Store the service secrets and put `SKILL_APPLICATION_ID` in `wrangler.toml`.
 3. Paste the interaction model, including `es-ES`, and turn on Audio Player.
-4. Publish the service on Cloudflare and paste `https://<your-worker>.workers.dev/alexa` as the endpoint.
+4. Publish the service on Cloudflare and, in the Alexa console, under Endpoint, HTTPS, paste `https://<your-worker>.<your-subdomain>.workers.dev/alexa`.
 5. On the Test tab, type «dile a Chief qué hay para hoy».
    You should hear: «Listo, Chief ya está en eso.»
 6. On the Echo, say «Alexa, pregunta a Chief que Linxis: qué hay listo para revisar».
@@ -143,4 +143,4 @@ An old phone at home receives bridge audio over the internet and passes it to th
 
 ## Pending
 
-This repository does not include the robot bridge. Playback on the Echo works only if that service answers at `ROBOT_BRIDGE_URL` with an HTTPS URL on the same origin.
+This repository does not include the robot bridge. Playback on the Echo works only if that service answers at `ROBOT_BRIDGE_URL` with an HTTPS URL on the same website.

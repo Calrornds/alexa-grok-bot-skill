@@ -4,7 +4,7 @@ Diseño actualizado. Carlos, 2026-12-22, Lima.
 
 Fork de [debs-obrien/alexa-grok-bot-skill](https://github.com/debs-obrien/alexa-grok-bot-skill). Este documento describe el servicio en Cloudflare y la skill privada, tal como se instalan y se usan.
 
-English twin: [DISENO-MVP.en.md](./DISENO-MVP.en.md). Inicio rápido: [README.md](../README.md).
+Versión en inglés: [DISENO-MVP.en.md](./DISENO-MVP.en.md). Inicio rápido: [README.md](../README.md).
 
 ## Índice
 
@@ -55,13 +55,13 @@ Dentro de la consulta:
 - `que Lingxis: <pedido>` o `que Lingxis <pedido>`: Linxis
 - `que <Bot>: <pedido>` o `que <Bot> <pedido>`: ese bot, solo si está configurado
 
-Si el prefijo coincide, el bot recibe solo el resto del pedido. Si dices el prefijo y nada más, Alexa pregunta «¿Qué le pido a Chief?», también cuando nombraste a Linxis.
+Si el prefijo coincide, el bot recibe solo el resto del pedido. Si dices el prefijo y nada más, Alexa pregunta «¿Qué le pido a Chief?», aunque hayas nombrado a Linxis.
 
 Un prefijo que no coincide con un bot configurado se queda en Chief, con la frase completa.
 
 Chief y Linxis siempre están en la lista, aunque falte su webhook. En producción, si falta la URL del bot elegido, Alexa dice «No pude enlazar con el bot. Prueba otra vez desde la app.»
 
-Mapa bot a secretos del webhook. Los secretos no van al repositorio.
+Los secretos no van al repositorio. Qué secreto usa cada bot:
 
 Variables:
 
@@ -104,7 +104,7 @@ Respuesta del puente:
 { "url": "https://<origen-del-puente>/...", "token": "<opcional>" }
 ```
 
-Solo se acepta `url` con esquema `https` y el mismo origen que `ROBOT_BRIDGE_URL`. Cualquier otra URL se rechaza y Alexa dice «Esa URL de audio no es válida.» Si el puente no responde, Alexa dice «No pude obtener el audio del puente.»
+Solo se acepta `url` HTTPS del mismo sitio web que `ROBOT_BRIDGE_URL`. Cualquier otra URL se rechaza y Alexa dice «Esa URL de audio no es válida.» Si el puente no responde, Alexa dice «No pude obtener el audio del puente.»
 
 Si la URL vale, Alexa recibe la orden de reproducir, reemplaza lo que estuviera sonando, empieza en el milisegundo 0 y guarda esa misma URL como marca de la pista. El `token` opcional del puente no se usa para la reproducción.
 
@@ -112,7 +112,7 @@ Si la URL vale, Alexa recibe la orden de reproducir, reemplaza lo que estuviera 
 
 Pausa, parar y cancelar detienen la reproducción. Alexa no dice nada.
 
-Reanudar usa la marca y el punto donde iba el audio, si esa marca sigue siendo una URL HTTPS del origen del puente. Si no, vuelve a pedir la URL al puente y retoma en ese mismo punto. Si tampoco puede, Alexa dice «No hay audio para reanudar.»
+Reanudar usa la marca y el punto donde iba el audio, si esa marca sigue siendo una URL HTTPS del mismo sitio web que el puente. Si no, vuelve a pedir la URL al puente y retoma en ese mismo punto. Si tampoco puede, Alexa dice «No hay audio para reanudar.»
 
 Los avisos de Alexa de que el audio empezó, terminó, se detuvo, está por terminar o falló reciben una respuesta vacía válida. Esta skill no encadena la pista siguiente.
 
@@ -123,9 +123,9 @@ Un celular viejo en casa recibe el audio del puente por internet y lo pasa al Ec
 ## Checklist de construcción
 
 1. Crea los webhooks de Chief y, si los vas a usar, de Linxis y de cualquier otro bot.
-2. Guarda los secretos del servicio, incluido `SKILL_APPLICATION_ID`.
+2. Guarda los secretos del servicio y pon `SKILL_APPLICATION_ID` en `wrangler.toml`.
 3. Pega el modelo de interacción, incluido `es-ES`, y activa Audio Player.
-4. Publica el servicio en Cloudflare y pega `https://<tu-worker>.workers.dev/alexa` como endpoint.
+4. Publica el servicio en Cloudflare y, en la consola de Alexa, en Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa`.
 5. En la pestaña Test, escribe «dile a Chief qué hay para hoy».
    Deberías oír: «Listo, Chief ya está en eso.»
 6. En el Echo, di «Alexa, pregunta a Chief que Linxis: qué hay listo para revisar».
@@ -143,4 +143,4 @@ Un celular viejo en casa recibe el audio del puente por internet y lo pasa al Ec
 
 ## Pendiente
 
-Este repositorio no incluye el puente del robot. La reproducción en el Echo solo funciona si ese servicio responde en `ROBOT_BRIDGE_URL` con una URL HTTPS del mismo origen.
+Este repositorio no incluye el puente del robot. La reproducción en el Echo solo funciona si ese servicio responde en `ROBOT_BRIDGE_URL` con una URL HTTPS del mismo sitio web.

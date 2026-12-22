@@ -1,107 +1,131 @@
-# Alexa → Grok Bot skill
+# Skill de Alexa para Chief
 
-> [!TIP]
-> **📖 Start with the blog post: [Talk to my bots through Alexa](https://debbie.codes/blog/talk-to-my-bots-through-alexa/)**
->
-> It walks through the whole build step by step, with screenshots of every Alexa console screen and the gotchas that cost me the most time (locales, the Test tab, carrier phrases, regional endpoints). This README is the short version.
+Habla con tus bots desde un Amazon Echo. Di «Alexa, dile a Chief qué hay para hoy». Alexa responde «Listo, Chief ya está en eso.» El detalle llega después al chat del bot.
 
-Talk to your bot from an Amazon Echo. Say *"Alexa, ask chief bot what's on my calendar tomorrow"*: this Cloudflare Worker verifies the request really came from Alexa and your skill, forwards the spoken query to your bot's webhook as a **read-only** request, and Alexa says a short "On it". The real answer arrives later in your bot's chat.
+Esta skill es para ti si instalas o usas el servicio en Cloudflare y un Echo. El nombre de invocación es **Chief**. Por defecto el pedido va a Chief. Linxis se alcanza con el prefijo hablado `que Linxis:` o `que Lingxis:`. También puedes pedir que el Echo reproduzca audio del robot.
 
-Built for Grok Bot webhooks, but it works with **any bot that has an HTTPS webhook**. The only file you need to adapt is [`src/wake.ts`](src/wake.ts) (payload shape and auth headers).
+English version: [README.en.md](./README.en.md).
 
-## Why ack-only?
+Guías:
 
-| Constraint | Reality |
-| --- | --- |
-| Alexa final response | Hard limit of ~**8 seconds**. Progressive responses don't extend it. |
-| Bot webhook | Fire-and-forget: HTTP 200 means the routine *woke*, not that it finished. |
-| Result | Alexa always speaks a short ack; the answer lands in chat. |
+- [Diseño y uso en español](./docs/DISENO-MVP.md)
+- [Design and use in English](./docs/DISENO-MVP.en.md)
 
-## Quick start
+La [guía original con capturas de la consola de Alexa](https://debbie.codes/blog/talk-to-my-bots-through-alexa/) sigue sirviendo para crear la skill. El nombre de invocación, el idioma y los secretos de esta copia ya no coinciden con ese texto. Sigue los pasos de abajo.
 
-New to Alexa skills? Follow the [step-by-step post](https://debbie.codes/blog/talk-to-my-bots-through-alexa/) alongside these steps.
+## Por qué Alexa solo acusa recibo
 
-Prerequisites: Node 22+, a Cloudflare account (free plan is fine), an Amazon developer account, and a bot with a webhook URL and key.
+Alexa tiene unos 8 segundos para la respuesta final. El webhook del bot, la dirección a la que el bot recibe el aviso por internet, solo confirma que la rutina despertó. Por eso Alexa dice un acuse corto y la respuesta queda en el chat.
 
-1. **Create the skill.** In the [Alexa Developer Console](https://developer.amazon.com/alexa/console/ask): Create Skill → Custom → Provision your own. Paste the interaction model from `skill-package/interactionModels/custom/` (`en-GB.json` / `en-US.json`; invocation name `chief bot`, change it if you like). Save and **Build Model**.
-2. **Copy the skill ID** (`amzn1.ask.skill.…`) from the skill list.
-3. **Set it** in `wrangler.toml` → `[vars]` → `SKILL_APPLICATION_ID`. It's not a secret. The Worker rejects any other skill and rejects everything if it's unset.
-4. **Install, log in and add secrets:**
+Cualquier persona cerca del Echo puede hablarle. Alexa no comprueba quién habló. Cada pedido sale marcado como solo lectura. El bot tiene que respetar esa marca.
+
+## Inicio rápido
+
+Necesitas Node 22 o superior, una cuenta de Cloudflare, una cuenta de desarrollador de Amazon, y la URL y la clave del webhook de Chief. Si vas a usar Linxis, música del robot o Voice Monkey, ten también esos datos.
+
+1. Crea la skill en la [consola de desarrollador de Alexa](https://developer.amazon.com/alexa/console/ask): Create Skill, Custom, Provision your own.
+2. Pega el modelo de `skill-package/interactionModels/custom/es-ES.json`. El nombre de invocación es `chief`. Añade también `en-US.json` y `en-GB.json` si tu Echo está en inglés. En Interfaces, activa Audio Player, la reproducción de audio de Alexa. Guarda y pulsa **Build Model**.
+3. Copia el skill ID (`amzn1.ask.skill.…`).
+4. Pon ese ID en `wrangler.toml`, en `[vars]`, clave `SKILL_APPLICATION_ID`. No es un secreto. Si falta, el servicio rechaza todas las peticiones.
+5. Instala, entra en Cloudflare y guarda los secretos:
+
    ```bash
    npm ci
    npx wrangler login
-   npx wrangler secret put COS_WEBHOOK_URL   # your bot's webhook URL
-   npx wrangler secret put COS_WEBHOOK_KEY   # your bot's webhook key
+   npx wrangler secret put CHIEF_WEBHOOK_URL
+   npx wrangler secret put CHIEF_WEBHOOK_KEY
+   npx wrangler secret put LINXIS_WEBHOOK_URL
+   npx wrangler secret put LINXIS_WEBHOOK_KEY
    ```
-   `COS` stands for chief of staff, the bot this was built for. The names are just labels: point them at any bot's webhook. In Grok Bot you get the webhook URL and key when you create a routine with a webhook trigger (the [blog post](https://debbie.codes/blog/talk-to-my-bots-through-alexa/) shows where).
-5. **Deploy:** `npm run deploy`. Wrangler prints `https://<your-worker>.<your-subdomain>.workers.dev`.
-6. **Paste the endpoint** in the console under Endpoint → HTTPS: `https://<your-worker>.<your-subdomain>.workers.dev/alexa`, with the SSL option *"My development endpoint is a sub-domain of a domain that has a wildcard certificate"*. Save. (Deploying with the ASK CLI instead? Replace the placeholder `uri` in `skill-package/skill.json`.)
-7. **Test tab:** set skill testing to **Development**, then type *"ask chief bot what's on my calendar today"*. You should hear "On it" and see the request arrive in your bot before you try a real Echo.
-8. **Match the Echo's language.** The skill must have a locale matching your Echo's language (e.g. English (UK) vs English (US)), and the Echo must be on the same Amazon account as the developer console. Otherwise Alexa won't find the skill.
 
-Then: *"Alexa, ask chief bot what's on my calendar tomorrow."*
+   Si ya tenías `COS_WEBHOOK_URL` y `COS_WEBHOOK_KEY`, siguen valiendo para Chief. No hace falta repetirlos si ya pusiste `CHIEF_*`.
 
-## Read-only mode: your bot must honour it
+6. Si vas a reproducir audio del robot, guarda también `ROBOT_BRIDGE_URL`. El token y las claves de Cloudflare Access son opcionales: `ROBOT_BRIDGE_TOKEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`.
+7. Publica con `npm run deploy`. Wrangler muestra `https://<tu-worker>.<tu-subdominio>.workers.dev`.
+8. En la consola, Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa`. Elige la opción SSL de subdominio con certificado comodín. Guarda.
+9. En la pestaña Test, pon Development. Escribe «dile a Chief qué hay para hoy». Deberías oír «Listo, Chief ya está en eso.»
+10. El idioma de la skill tiene que coincidir con el del Echo, y el Echo tiene que estar en la misma cuenta de Amazon. Si no, Alexa no encuentra la skill.
 
-Alexa proves a request came from Alexa and your skill, **not who was speaking**. Anyone near the Echo (or a TV) can talk to it. So every webhook call is marked read-only:
+Luego, en el Echo: «Alexa, dile a Chief qué hay para hoy.»
 
-```json
-{
-  "query": "what's on my calendar tomorrow",
-  "source": "alexa",
-  "requestId": "amzn1.echo-api.request.…",
-  "timestamp": "2026-10-05T21:00:05Z",
-  "mode": "read-only",
-  "policy": "Voice request via Alexa: speaker is not verified. Only look things up, summarise and answer in chat. Anything that sends, deletes, buys, accepts or changes something needs the owner's explicit confirm in chat first.",
-  "message": "<policy>\n\nRequest: <query>"
-}
-```
+## Cómo pedir algo
 
-Headers: `Authorization: Bearer <COS_WEBHOOK_KEY>` and `X-Automation-Key: <COS_WEBHOOK_KEY>`. One try, ~6 s timeout.
+Sin prefijo, el pedido va a Chief.
 
-**The Worker can only label the request.** The receiving bot's routine has to enforce it: look things up and answer in chat, and ask for a confirm in chat before sending, deleting, buying, accepting or changing anything.
+Para Linxis, empieza el pedido con `que Linxis` o `que Lingxis`. Los dos puntos son opcionales:
 
-## Local development (mock mode)
+- «Alexa, pregunta a Chief que Linxis: qué hay listo para revisar»
+- «Alexa, pregunta a Chief que Lingxis qué hay listo para revisar»
+
+El prefijo tiene que ir al inicio, con `que` sin tilde. Si dices `qué Linxis: …`, el pedido entero va a Chief.
+
+Para otro bot, usa `que <Bot>:` o `que <Bot>` solo si ese bot está configurado. Ejemplo, si añadiste Nemo: «Alexa, pregunta a Chief que Nemo: lee el cuento».
+
+Si el nombre no coincide con un bot configurado, el pedido entero se queda en Chief.
+
+Si abres la skill sin pedido, Alexa dice «Chief aquí. ¿Qué necesitas?» Si pides ayuda, explica Chief, el prefijo de Linxis y la música del robot.
+
+Aunque el Echo esté en inglés, las frases de esta skill salen en español.
+
+Si el pedido llega bien, oyes «Listo, Chief ya está en eso.» o «Listo, Linxis ya está en eso.»
+
+## Bots extra
+
+Chief y Linxis siempre están en la lista. Un bot extra entra si pones su URL de webhook.
+
+- Pares `NEMO_WEBHOOK_URL` y `NEMO_WEBHOOK_KEY` para un bot llamado Nemo. El prefijo hablado es el nombre en mayúsculas de esa variable, sin `_WEBHOOK_URL`.
+- O `BOT_WEBHOOKS_JSON`, por ejemplo `{"Nemo":{"url":"https://…","key":"…"}}`. En ese JSON puedes añadir `aliases` si Alexa transcribe el nombre de otra forma.
+
+Los secretos no van al repositorio.
+
+## Audio del robot
+
+Di «Alexa, pide a Chief que ponga la música del robot», «pon un cuento» o «pon la música». El Echo pide la URL de audio al puente y la reproduce. Deberías oír ese audio en el Echo.
+
+Pausa, para, cancela o reanuda con los controles normales de Alexa.
+
+Si el puente no responde, oyes «No pude obtener el audio del puente.» Si la URL no es HTTPS del mismo origen que el puente, oyes «Esa URL de audio no es válida.» Si no hay nada que reanudar, oyes «No hay audio para reanudar.»
+
+Pendiente: este repositorio no incluye el puente del robot. La reproducción solo funciona si ese servicio devuelve una URL HTTPS del mismo origen.
+
+## Voice Monkey
+
+Voice Monkey es opcional. Si configuras `VOICE_MONKEY_URL`, `VOICE_MONKEY_TOKEN` y `VOICE_MONKEY_DEVICE`, después de un acuse correcto puede leer ese mismo acuse. Alexa no espera esa llamada.
+
+Si el pedido menciona salud, medicina, dinero, banco, familia o recursos humanos, Alexa igual dice el acuse y Voice Monkey no recibe el aviso.
+
+## Solo lectura
+
+Cada webhook recibe el pedido con `mode: "read-only"`. El servicio solo etiqueta el pedido. La rutina del bot tiene que consultar y responder en el chat, y pedir confirmación en el chat antes de enviar, borrar, comprar, aceptar o cambiar algo.
+
+## Desarrollo local
 
 ```bash
 cp .env.example .env
 npm ci
-npm test               # unit tests
-npm run dev            # Express on http://127.0.0.1:43127
-npm run curl:fixtures  # health + launch / ask / help against /alexa
+npm test
+npm run dev
+npm run curl:fixtures
 ```
 
-`MOCK_COS=1` (or no `COS_WEBHOOK_URL`) skips the real POST and logs the payload. `DEV_SKIP_VERIFY=1` lets unsigned fixtures through locally. **Never set it in production**: the config refuses to start if you do.
+`MOCK_COS=1` evita el envío real al bot. `DEV_SKIP_VERIFY=1` deja pasar peticiones de ejemplo sin firma, solo en local. No lo actives en producción: el servicio no arranca.
 
-Local Worker preview: `cp .dev.vars.example .dev.vars && npm run dev:worker`.
+Vista previa en Cloudflare: `cp .dev.vars.example .dev.vars` y `npm run dev:worker`.
 
-## Security
+## Seguridad
 
-- Amazon signature (`Signature-256` + cert chain URL) and timestamp verified on every request; fails closed.
-- Skill ID lock via `SKILL_APPLICATION_ID`.
-- Webhook URL and key live in Wrangler secrets, never in git.
-- Voice requests are read-only (see above).
+- Cada petición comprueba la firma de Amazon y la hora. Si falla, se rechaza.
+- El skill ID tiene que coincidir con `SKILL_APPLICATION_ID`.
+- Las URL y claves viven en secretos de Wrangler, nunca en git.
+- El audio solo se acepta si es HTTPS y del mismo origen que `ROBOT_BRIDGE_URL`.
 
-## Repo layout
+## Qué no hace
 
-```
-src/worker.ts     Cloudflare Worker entry (/alexa + /health)
-src/http-app.ts   Shared request handler and intent routing (Worker + Express)
-src/verify.ts     Alexa signature + timestamp verification
-src/wake.ts       Webhook call to your bot (the file to adapt)
-src/speech.ts     Spoken responses
-src/config.ts     Env config
-src/server.ts     Optional local Express server
-skill-package/    skill.json + interaction models
-fixtures/         Sample Alexa requests
-```
+- No lee en voz alta la respuesta final del bot.
+- No sustituye la palabra «Alexa».
+- No publica la skill en la tienda. Está pensada como skill privada en Development.
+- No implementa el respaldo por Bluetooth de un celular.
 
-## What it doesn't do
-
-- Speak the bot's final answer (Alexa's 8 s limit; the answer goes to chat).
-- Replace the "Alexa" wake word.
-- Public Skill Store certification (it's meant to run as a private, in-development skill).
-
-## License
+## Licencia
 
 MIT © 2026 Debbie O'Brien

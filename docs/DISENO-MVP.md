@@ -1,66 +1,102 @@
-# Diseño MVP — Alexa → Chief (+ Linxis)
+# Diseño MVP: Alexa y Chief, con Linxis
 
-Diseño actualizado. Carlos, 2026-12-20, Lima.
+Diseño actualizado. Carlos, 2026-12-22, Lima.
 
-Fork de [debs-obrien/alexa-grok-bot-skill](https://github.com/debs-obrien/alexa-grok-bot-skill). Este documento describe el Worker y la skill privada.
+Fork de [debs-obrien/alexa-grok-bot-skill](https://github.com/debs-obrien/alexa-grok-bot-skill). Este documento describe el servicio en Cloudflare y la skill privada, tal como se instalan y se usan.
 
-English twin: [DISENO-MVP.en.md](./DISENO-MVP.en.md).
+Versión en inglés: [DISENO-MVP.en.md](./DISENO-MVP.en.md). Inicio rápido: [README.md](../README.md).
+
+## Índice
+
+- [Piezas](#piezas)
+- [Frases de lanzamiento](#frases-de-lanzamiento-amazon)
+- [Ejemplos](#ejemplos)
+- [Enrutado](#enrutado)
+- [Lo hablado](#lo-hablado)
+- [Voice Monkey](#voice-monkey)
+- [Estación de música, Plan A](#estación-de-música-plan-a)
+- [Controles de audio](#controles-de-audio)
+- [Estación de música, Plan B](#estación-de-música-plan-b-respaldo-fuera-de-este-código)
+- [Checklist de construcción](#checklist-de-construcción)
+- [Fuera del MVP](#fuera-del-mvp)
+- [Pendiente](#pendiente)
 
 ## Piezas
 
-- Skill de Alexa en **Development**. Invocación: **Chief**.
-- Este Cloudflare Worker.
-- Rutinas con webhook en los bots activos: Chief por defecto y Linxis con prefijo. Otros bots activos entran solo si su webhook está en el mapa de entorno.
-- Acuse hablado inmediato. Voice Monkey puede leer un aviso corto si sus variables están configuradas. El detalle queda en el chat.
+- Skill de Alexa en **Development**. Nombre de invocación: **Chief** (`chief` en el modelo).
+- Idiomas del paquete: `es-ES`, `en-US` y `en-GB`. Aunque el Echo esté en inglés, las frases de esta skill salen en español.
+- Audio Player activado en la skill, para que el Echo reproduzca audio.
+- Este servicio en Cloudflare.
+- Rutinas con webhook, la dirección a la que el bot recibe el aviso, en Chief y, si lo configuras, en Linxis. Otros bots entran cuando pones su URL de webhook.
+- Acuse hablado inmediato. Voice Monkey puede leer ese acuse si sus tres variables están configuradas. El detalle queda en el chat.
 
 ## Frases de lanzamiento (Amazon)
 
 `abre`, `lanza`, `empieza`, `pregunta a`, `dile a`, `pídele a` + Chief.
 
-No usar «despierta»: Amazon no la ofrece como frase de lanzamiento.
+No uses «despierta»: Amazon no la ofrece como frase de lanzamiento.
 
 ## Ejemplos
 
-- «Alexa, dile a Chief qué hay para hoy» → Chief
-- «Alexa, pregunta a Chief que Linxis: qué hay listo para revisar» → Linxis
-- «Alexa, pregunta a Chief que Lingxis: qué hay listo para revisar» → Linxis
-- «Alexa, pide a Chief que ponga la música del robot» → estación de música
+- «Alexa, dile a Chief qué hay para hoy»: Chief
+- «Alexa, pregunta a Chief que Linxis: qué hay listo para revisar»: Linxis
+- «Alexa, pregunta a Chief que Lingxis: qué hay listo para revisar»: Linxis
+- «Alexa, pide a Chief que ponga la música del robot»: estación de música
 
 ## Enrutado
 
 Por defecto, Chief.
 
+El servicio lee el prefijo al inicio del pedido, con `que` sin tilde. Si dices `qué Linxis: …`, el pedido entero va a Chief.
+
 Dentro de la consulta:
 
-- `que Linxis: <pedido>` o `que Linxis <pedido>` → Linxis
-- `que Lingxis: <pedido>` o `que Lingxis <pedido>` → Linxis
-- `que <Bot>: <pedido>` o `que <Bot> <pedido>` → ese bot, solo si está en el mapa de entorno
+- `que Linxis: <pedido>` o `que Linxis <pedido>`: Linxis
+- `que Lingxis: <pedido>` o `que Lingxis <pedido>`: Linxis
+- `que <Bot>: <pedido>` o `que <Bot> <pedido>`: ese bot, solo si está configurado
 
-Un prefijo que no coincide con un bot activo se queda en Chief, con la frase completa.
+Si el prefijo coincide, el bot recibe solo el resto del pedido. Si dices el prefijo y nada más, Alexa pregunta «¿Qué le pido a Chief?», aunque hayas nombrado a Linxis.
 
-Mapa bot → secretos del webhook. Los secretos no van al repositorio.
+Un prefijo que no coincide con un bot configurado se queda en Chief, con la frase completa.
+
+Chief y Linxis siempre están en la lista, aunque falte su webhook. En producción, si falta la URL del bot elegido, Alexa dice «No pude enlazar con el bot. Prueba otra vez desde la app.»
+
+Los secretos no van al repositorio. Qué secreto usa cada bot:
 
 Variables:
 
-- Chief: `CHIEF_WEBHOOK_URL` / `CHIEF_WEBHOOK_KEY`, o el par legado `COS_WEBHOOK_URL` / `COS_WEBHOOK_KEY`
+- Chief: `CHIEF_WEBHOOK_URL` / `CHIEF_WEBHOOK_KEY`, o el par anterior `COS_WEBHOOK_URL` / `COS_WEBHOOK_KEY`
 - Linxis: `LINXIS_WEBHOOK_URL` / `LINXIS_WEBHOOK_KEY`
-- Otros bots: `BOT_WEBHOOKS_JSON` o pares `<BOT>_WEBHOOK_URL` / `<BOT>_WEBHOOK_KEY`
+- Otros bots: pares `<BOT>_WEBHOOK_URL` / `<BOT>_WEBHOOK_KEY`, por ejemplo `NEMO_WEBHOOK_URL`. El nombre hablado sale de ese prefijo.
+- O `BOT_WEBHOOKS_JSON`, con `url`, `key` y, si hace falta, `aliases`
 
 ## Lo hablado
 
 Acuse: `Listo, <Bot> ya está en eso.`
 
-Bienvenida, ayuda, error de enlace y despedida van en español.
+Bienvenida: `Chief aquí. ¿Qué necesitas?`
 
-El payload de wake lleva `mode: "read-only"`. Temas sensibles (salud, dinero, familia, RR. HH.): solo chat, sin voz en alto.
+Ayuda: `Di un pedido para Chief. Para Linxis, empieza con que Linxis. Para música o un cuento del robot, pide que lo ponga.`
 
-Voice Monkey es opcional (`VOICE_MONKEY_URL`, `VOICE_MONKEY_TOKEN`, `VOICE_MONKEY_DEVICE`). El Worker dispara el aviso y no espera esa llamada, para no pasar el límite de ~8 s de Alexa.
+Si no se entiende: `No te entendí. Pide algo a Chief, o pide música del robot.`
 
-## Estación de música — Plan A
+Si el webhook falla: `No pude enlazar con el bot. Prueba otra vez desde la app.`
 
-El puente `grok-bot-robot` corre en una VM sin Bluetooth. El ESP32-S3 del robot solo tiene BLE, sin A2DP. Plan A usa esta skill para que el Echo Dot reproduzca audio del puente por HTTPS con Alexa AudioPlayer. No hay Bluetooth en este camino.
+El pedido que recibe el bot lleva `mode: "read-only"`. El bot tiene que consultar y responder en el chat. Cualquier envío, borrado, compra o cambio pide confirmación en el chat.
 
-`PlayRobotAudioIntent` pide al puente la URL actual. `ROBOT_BRIDGE_URL` es la URL HTTPS de esa consulta. El Worker manda `Authorization: Bearer <ROBOT_BRIDGE_TOKEN>` si hay token, y `CF-Access-Client-Id` / `CF-Access-Client-Secret` si están configurados. Puede añadir `q` con lo que se pidió (música, cuento).
+Si el pedido menciona salud, medicina, dinero, banco, familia o recursos humanos, Alexa igual dice el acuse. El aviso de Voice Monkey no se envía. La regla de no leer el detalle en voz alta va en el texto que recibe el bot.
+
+## Voice Monkey
+
+Voice Monkey es opcional. Hacen falta las tres variables: `VOICE_MONKEY_URL`, `VOICE_MONKEY_TOKEN` y `VOICE_MONKEY_DEVICE`.
+
+Tras un acuse correcto, el servicio pide a Voice Monkey que lea ese mismo acuse y no espera la respuesta, para no pasar el límite de unos 8 segundos de Alexa.
+
+## Estación de música, Plan A
+
+El puente `grok-bot-robot` corre en una máquina virtual sin Bluetooth. El ESP32-S3 del robot solo tiene Bluetooth de bajo consumo, no audio Bluetooth clásico. Plan A usa esta skill para que el Echo Dot reproduzca audio del puente por HTTPS. Alexa usa Audio Player para esa reproducción. No hay Bluetooth en este camino.
+
+Al pedir música o un cuento, el servicio consulta `ROBOT_BRIDGE_URL`. Esa URL tiene que ser HTTPS. Si hay `ROBOT_BRIDGE_TOKEN`, manda `Authorization: Bearer <ROBOT_BRIDGE_TOKEN>`. Si están configurados, manda también `CF-Access-Client-Id` y `CF-Access-Client-Secret`. Añade `q` con lo que dijiste, por ejemplo música o cuento.
 
 Respuesta del puente:
 
@@ -68,15 +104,34 @@ Respuesta del puente:
 { "url": "https://<origen-del-puente>/...", "token": "<opcional>" }
 ```
 
-El Worker solo acepta `url` con esquema `https` y el mismo origen que `ROBOT_BRIDGE_URL`. Cualquier otra URL se rechaza con un mensaje hablado. Alexa recibe `AudioPlayer.Play` con `playBehavior: REPLACE_ALL`, `offsetInMilliseconds: 0` y un token igual a esa URL validada.
+Solo se acepta `url` HTTPS del mismo sitio web que `ROBOT_BRIDGE_URL`. Cualquier otra URL se rechaza y Alexa dice «Esa URL de audio no es válida.» Si el puente no responde, Alexa dice «No pude obtener el audio del puente.»
 
-Pausa, parar y cancelar devuelven `AudioPlayer.Stop`. Reanudar usa el token y el offset de `AudioPlayer` si el token sigue siendo una URL HTTPS del origen del puente; si no, vuelve a pedir la URL al puente.
+Si la URL vale, Alexa recibe la orden de reproducir, reemplaza lo que estuviera sonando, empieza en el milisegundo 0 y guarda esa misma URL como marca de la pista. El `token` opcional del puente no se usa para la reproducción.
 
-Los eventos `AudioPlayer.PlaybackStarted`, `PlaybackFinished`, `PlaybackStopped`, `PlaybackNearlyFinished` y `PlaybackFailed` responden 200 con un cuerpo Alexa vacío válido.
+## Controles de audio
 
-## Estación de música — Plan B (respaldo, fuera de este código)
+Pausa, parar y cancelar detienen la reproducción. Alexa no dice nada.
+
+Reanudar usa la marca y el punto donde iba el audio, si esa marca sigue siendo una URL HTTPS del mismo sitio web que el puente. Si no, vuelve a pedir la URL al puente y retoma en ese mismo punto. Si tampoco puede, Alexa dice «No hay audio para reanudar.»
+
+Los avisos de Alexa de que el audio empezó, terminó, se detuvo, está por terminar o falló reciben una respuesta vacía válida. Esta skill no encadena la pista siguiente.
+
+## Estación de música, Plan B (respaldo, fuera de este código)
 
 Un celular viejo en casa recibe el audio del puente por internet y lo pasa al Echo Dot por Bluetooth. Este repositorio no implementa Plan B.
+
+## Checklist de construcción
+
+1. Crea los webhooks de Chief y, si los vas a usar, de Linxis y de cualquier otro bot.
+2. Guarda los secretos del servicio y pon `SKILL_APPLICATION_ID` en `wrangler.toml`.
+3. Pega el modelo de interacción, incluido `es-ES`, y activa Audio Player.
+4. Publica el servicio en Cloudflare y, en la consola de Alexa, en Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa`.
+5. En la pestaña Test, escribe «dile a Chief qué hay para hoy».
+   Deberías oír: «Listo, Chief ya está en eso.»
+6. En el Echo, di «Alexa, pregunta a Chief que Linxis: qué hay listo para revisar».
+   Deberías oír: «Listo, Linxis ya está en eso.»
+7. Si configuraste el puente, di «Alexa, pide a Chief que ponga la música del robot».
+   Deberías oír el audio en el Echo. Pausa y reanuda para comprobar los controles.
 
 ## Fuera del MVP
 
@@ -86,11 +141,6 @@ Un celular viejo en casa recibe el audio del puente por internet y lo pasa al Ec
 - Enviar, comprar o borrar por voz.
 - Código de Plan B.
 
-## Checklist de construcción
+## Pendiente
 
-1. Webhooks en Chief, Linxis y cualquier otro bot activo del mapa.
-2. Secretos del Worker.
-3. Modelo de interacción, incluido `es-ES` y la interfaz AudioPlayer.
-4. Publicar el Worker en Cloudflare.
-5. Prueba en el Echo: «Alexa, dile a Chief qué hay para hoy».
-   Deberías oír: «Listo, Chief ya está en eso.»
+Este repositorio no incluye el puente del robot. La reproducción en el Echo solo funciona si ese servicio responde en `ROBOT_BRIDGE_URL` con una URL HTTPS del mismo sitio web.

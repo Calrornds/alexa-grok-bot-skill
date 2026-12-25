@@ -24,6 +24,7 @@ export type AppConfig = {
   nodeEnv: string;
   skipVerify: boolean;
   skillApplicationId: string | undefined;
+  alexaGrokiSkillId: string | undefined;
   bots: BotTarget[];
   mockCos: boolean;
   cosWebhookTimeoutMs: number;
@@ -229,6 +230,7 @@ export function loadConfig(env: EnvMap = process.env): AppConfig {
     nodeEnv,
     skipVerify,
     skillApplicationId: env.SKILL_APPLICATION_ID || undefined,
+    alexaGrokiSkillId: env.ALEXA_GROKI_SKILL_ID || undefined,
     bots,
     mockCos: truthy(env.MOCK_COS),
     cosWebhookTimeoutMs,

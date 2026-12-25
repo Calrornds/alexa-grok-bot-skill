@@ -1,0 +1,45 @@
+{
+  "manifest": {
+    "publishingInformation": {
+      "locales": {
+        "es-ES": {
+          "name": "Mi Groki",
+          "summary": "Habla con Groki desde un Echo: canciones con baile, controles, dormir, despertar y misión.",
+          "description": "Skill privada en Development. Di: Alexa, abre mi groki. Esta skill habla solo con el puente de Groki. No despierta bots ni usa webhooks de bots.",
+          "examplePhrases": [
+            "Alexa, abre mi groki",
+            "Alexa, pide a mi groki que ponga la música",
+            "Alexa, dile a mi groki que Groki salude"
+          ],
+          "keywords": ["groki", "robot", "musica"]
+        }
+      },
+      "isAvailableWorldwide": false,
+      "testingInstructions": "Enable Testing on this skill, link an Echo to the same Amazon developer account, set the HTTPS endpoint to the deployed Worker path /alexa-groki.",
+      "category": "ORGANIZERS_AND_ASSISTANTS",
+      "distributionCountries": []
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "https://<your-worker>.<your-subdomain>.workers.dev/alexa-groki"
+        },
+        "interfaces": [{ "type": "AUDIO_PLAYER" }]
+      }
+    },
+    "manifestVersion": "1.0",
+    "privacyAndCompliance": {
+      "allowsPurchases": false,
+      "usesPersonalInfo": false,
+      "isChildDirected": false,
+      "isExportCompliant": true,
+      "containsAds": false,
+      "locales": {
+        "es-ES": {
+          "privacyPolicyUrl": "https://example.com/privacy",
+          "termsOfUseUrl": "https://example.com/terms"
+        }
+      }
+    }
+  }
+}

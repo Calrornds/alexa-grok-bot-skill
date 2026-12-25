@@ -2,7 +2,7 @@
 
 Habla con tus bots desde un Amazon Echo. Di «Alexa, dile a Chief qué hay para hoy». Alexa responde «Listo, Chief ya está en eso.» El detalle llega después al chat del bot.
 
-Esta skill es para ti si instalas o usas el servicio en Cloudflare y un Echo. El nombre de invocación es **Chief**. Por defecto el pedido va a Chief. Linxis se alcanza con el prefijo hablado `que Linxis:` o `que Lingxis:`. También puedes pedir que el Echo reproduzca audio del robot.
+Esta skill es para ti si instalas o usas el servicio en Cloudflare y un Echo. El mismo Worker sirve dos skills. La skill de bots usa la invocación **Chief** y el endpoint `/alexa`. Por defecto el pedido va a Chief. Linxis se alcanza con el prefijo hablado `que Linxis:` o `que Lingxis:`. La skill de Groki usa la invocación **mi groki** y el endpoint `/alexa-groki`. Esa skill habla solo con el puente de Groki: canciones con baile, controles, dormir, despertar y misión. No despierta bots.
 
 Versión en inglés: [README.en.md](./README.en.md).
 
@@ -29,7 +29,7 @@ Necesitas Node 22 o superior, una cuenta de Cloudflare, una cuenta de desarrolla
 4. En Interfaces, activa Audio Player, la reproducción de audio de Alexa.
 5. Guarda y pulsa **Build Model**.
 6. Copia el skill ID (`amzn1.ask.skill.…`).
-7. Pon ese ID en `wrangler.toml`, en `[vars]`, clave `SKILL_APPLICATION_ID`. No es un secreto. Si falta, el servicio rechaza todas las peticiones.
+7. Pon ese ID en `wrangler.toml`, en `[vars]`, clave `SKILL_APPLICATION_ID`. No es un secreto. Si falta, `/alexa` rechaza todas las peticiones. Para la skill de Groki, crea otra skill con invocación `mi groki`, pega `skill-package-groki/`, y pon su ID en `ALEXA_GROKI_SKILL_ID`. Si falta en producción, `/alexa-groki` rechaza todas las peticiones.
 8. Instala, entra en Cloudflare y guarda los secretos:
 
    ```bash
@@ -45,7 +45,7 @@ Necesitas Node 22 o superior, una cuenta de Cloudflare, una cuenta de desarrolla
 
 9. Si vas a reproducir audio del robot, guarda también `ROBOT_BRIDGE_URL`. El token y las claves de Cloudflare Access son opcionales: `ROBOT_BRIDGE_TOKEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`.
 10. Publica con `npm run deploy`. Wrangler muestra `https://<tu-worker>.<tu-subdominio>.workers.dev`.
-11. En la consola, Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa`. Elige la opción SSL de subdominio con certificado comodín. Guarda.
+11. En la consola de la skill de bots, Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa`. En la skill de Groki, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa-groki`. Elige la opción SSL de subdominio con certificado comodín. Guarda.
 12. En la pestaña Test, pon Development. Escribe «dile a Chief qué hay para hoy». Deberías oír «Listo, Chief ya está en eso.»
 
 Antes de probar: el idioma de la skill tiene que coincidir con el del Echo, y el Echo tiene que estar en la misma cuenta de Amazon. Si no, Alexa no encuentra la skill.
@@ -81,6 +81,18 @@ Chief y Linxis siempre están en la lista. Un bot extra entra si pones su URL de
 - O `BOT_WEBHOOKS_JSON`, por ejemplo `{"Nemo":{"url":"https://…","key":"…"}}`. En ese JSON puedes añadir `aliases` si Alexa transcribe el nombre de otra forma.
 
 Los secretos no van al repositorio.
+
+## Skill de Groki
+
+Di «Alexa, abre mi groki». Esta skill acepta el nombre `groki`, `groky`, `groqui`, `grokibot` o «el robot».
+
+- Jukebox con baile: «pon la canción…», «pon mi última canción», «pon la música», «pon música» o «pon una canción de Groki». El servicio consulta `GET /alexa/canciones` en `ROBOT_BRIDGE_URL` y añade `bailar=1`. Un cuento no añade `bailar`.
+- Control: «dile a Groki que salude», «que Groki salude», «dile a Groki que baile», «que se siente», «dile a Groki que saque una foto», «dile a Groki que ponga cara feliz». Esas órdenes van a `POST /alexa/accion` en el origen de `ROBOT_BRIDGE_URL`.
+- Dormir: «hora de dormir» o «Groki a dormir». Alexa responde en SSML con voz suave.
+- Despertar: «buenos días», «buenos días Groki», «despierta a Groki» o «rutina de despertar».
+- Misión: «modo misión» o «misión espía». Alexa responde en SSML.
+
+Si Groki no está conectado, oyes «Groki no está conectado.» Si el puente no está configurado o falla, oyes «No pude hablar con Groki.» Esta skill nunca llama al webhook de un bot.
 
 ## Audio del robot
 
@@ -119,7 +131,7 @@ Vista previa en Cloudflare: `cp .dev.vars.example .dev.vars` y `npm run dev:work
 ## Seguridad
 
 - Cada petición comprueba la firma de Amazon y la hora. Si falla, se rechaza.
-- El skill ID tiene que coincidir con `SKILL_APPLICATION_ID`.
+- El skill ID de `/alexa` tiene que coincidir con `SKILL_APPLICATION_ID`. El de `/alexa-groki` tiene que coincidir con `ALEXA_GROKI_SKILL_ID`.
 - Las URL y claves viven en secretos de Wrangler, nunca en git.
 - El audio solo se acepta si es HTTPS y está en el mismo sitio web que `ROBOT_BRIDGE_URL`.
 

@@ -9,6 +9,7 @@ export type WorkerEnv = EnvMap & {
   COS_WEBHOOK_KEY?: string;
   COS_WEBHOOK_TIMEOUT_MS?: string;
   SKILL_APPLICATION_ID?: string;
+  ALEXA_GROKI_SKILL_ID?: string;
   PORT?: string;
 };
 

@@ -105,6 +105,8 @@ Control, dormir, despertar y misión usan `POST /alexa/accion` en el origen de `
 
 «Buenos días» a secas en esta skill dispara `despertar`. En la skill de bots, «buenos días» sigue yendo a Chief.
 
+Juegos por turnos, solo en `/alexa-groki`: Simón dice, trivia y búsqueda del tesoro. El estado mínimo (`juego`, `turno`, `puntaje`, `pista`) vuelve en `sessionAttributes`. Simón dice y trivia usan `POST /alexa/juego`. El tesoro usa `POST /alexa/tesoro` cuando el niño dice «listo». Las preguntas de Los Thitos son de historia general: este repositorio no tiene datos públicos de esa familia.
+
 ## Estación de música, Plan A
 
 El puente `grok-bot-robot` corre en una máquina virtual sin Bluetooth. El ESP32-S3 del robot solo tiene Bluetooth de bajo consumo, no audio Bluetooth clásico. Plan A usa esta skill para que el Echo Dot reproduzca audio del puente por HTTPS. Alexa usa Audio Player para esa reproducción. No hay Bluetooth en este camino.

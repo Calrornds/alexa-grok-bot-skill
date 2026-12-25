@@ -136,6 +136,42 @@
           ]
         },
         {
+          "name": "GrokiSimonIntent",
+          "slots": [],
+          "samples": [
+            "juguemos a simón dice",
+            "juguemos a simon dice",
+            "simón dice con groki",
+            "simon dice con groki",
+            "simón dice con groky",
+            "simón dice con groqui",
+            "simón dice con grokibot",
+            "simón dice con el robot"
+          ]
+        },
+        {
+          "name": "GrokiTriviaIntent",
+          "slots": [],
+          "samples": [
+            "juguemos trivia",
+            "concurso de trivia",
+            "trivia con groki",
+            "trivia con groky",
+            "trivia con groqui",
+            "trivia con grokibot",
+            "trivia con el robot"
+          ]
+        },
+        {
+          "name": "GrokiTesoroIntent",
+          "slots": [],
+          "samples": [
+            "búsqueda del tesoro",
+            "busqueda del tesoro",
+            "juguemos a buscar el tesoro"
+          ]
+        },
+        {
           "name": "GrokiCaptureIntent",
           "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
           "samples": ["{query}"]

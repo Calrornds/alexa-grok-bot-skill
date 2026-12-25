@@ -1,0 +1,534 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadConfig } from "../src/config.js";
+import { handleHttpRequest } from "../src/http-app.js";
+import {
+  parseGrokiGameStart,
+  TRIVIA_QUESTIONS,
+  triviaAnswerMatches,
+} from "../src/groki-juegos.js";
+import { GROKI_NAME_VARIANTS } from "../src/groki-comandos.js";
+import { SPEECH } from "../src/speech.js";
+
+const GROKI_SKILL_ID = "amzn1.ask.skill.groki-skill-id";
+const BOTS_SKILL_ID = "amzn1.ask.skill.test-app-id";
+const BRIDGE = "https://bridge.example/alexa/canciones";
+const WEBHOOK = "https://example.com/chief-hook";
+
+function testConfig(overrides: Record<string, string | undefined> = {}) {
+  return loadConfig({
+    NODE_ENV: "test",
+    DEV_SKIP_VERIFY: "1",
+    MOCK_COS: "0",
+    SKILL_APPLICATION_ID: BOTS_SKILL_ID,
+    ALEXA_GROKI_SKILL_ID: GROKI_SKILL_ID,
+    COS_WEBHOOK_URL: WEBHOOK,
+    COS_WEBHOOK_KEY: "chief-key",
+    LINXIS_WEBHOOK_URL: "https://example.com/linxis-hook",
+    ROBOT_BRIDGE_URL: BRIDGE,
+    ROBOT_BRIDGE_TOKEN: "bridge-token",
+    CF_ACCESS_CLIENT_ID: "cf-id",
+    CF_ACCESS_CLIENT_SECRET: "cf-secret",
+    ...overrides,
+  });
+}
+
+function grokiEnvelope(options: {
+  intentName?: string;
+  query?: string;
+  attributes?: Record<string, unknown>;
+}) {
+  return {
+    version: "1.0",
+    session: {
+      application: { applicationId: GROKI_SKILL_ID },
+      attributes: options.attributes,
+    },
+    context: {
+      System: { application: { applicationId: GROKI_SKILL_ID } },
+    },
+    request: {
+      type: "IntentRequest",
+      requestId: "amzn1.echo-api.request.juego",
+      timestamp: "2026-10-05T21:00:00Z",
+      intent: {
+        name: options.intentName ?? "GrokiCaptureIntent",
+        slots: options.query
+          ? { query: { name: "query", value: options.query } }
+          : {},
+      },
+    },
+  };
+}
+
+function speechText(result: {
+  response: { outputSpeech?: { text?: string; ssml?: string } };
+}) {
+  return result.response.outputSpeech?.text ?? result.response.outputSpeech?.ssml;
+}
+
+async function postGroki(envelope: unknown, config = testConfig()) {
+  const res = await handleHttpRequest(
+    new Request("http://127.0.0.1/alexa-groki", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(envelope),
+    }),
+    config,
+  );
+  return {
+    status: res.status,
+    json: (await res.json()) as {
+      sessionAttributes?: Record<string, unknown>;
+      response: {
+        outputSpeech?: { text?: string };
+        shouldEndSession?: boolean;
+      };
+    },
+  };
+}
+
+function webhookCalls(spy: ReturnType<typeof vi.fn>) {
+  return spy.mock.calls.filter((call) => {
+    const url = String(call[0]);
+    return url.includes("hook") || url.includes("webhook") || url === WEBHOOK;
+  });
+}
+
+async function withFetch<T>(
+  impl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+  fn: (spy: ReturnType<typeof vi.fn>) => Promise<T>,
+): Promise<T> {
+  const spy = vi.fn(impl);
+  const original = globalThis.fetch;
+  globalThis.fetch = spy as unknown as typeof fetch;
+  try {
+    return await fn(spy);
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("game start phrases", () => {
+  it.each([
+    ["juguemos a Simón dice", "simon"],
+    ["Simón dice con Groki", "simon"],
+    ["juguemos trivia", "trivia"],
+    ["concurso de trivia", "trivia"],
+    ["trivia con Groki", "trivia"],
+    ["búsqueda del tesoro", "tesoro"],
+    ["juguemos a buscar el tesoro", "tesoro"],
+  ] as const)("%s starts %s", (phrase, juego) => {
+    expect(parseGrokiGameStart(phrase)).toBe(juego);
+  });
+
+  it.each(GROKI_NAME_VARIANTS)(
+    "accepts Simon and trivia starts with name %s",
+    (name) => {
+      expect(parseGrokiGameStart(`Simón dice con ${name}`)).toBe("simon");
+      expect(parseGrokiGameStart(`trivia con ${name}`)).toBe("trivia");
+    },
+  );
+});
+
+describe("Groki games on /alexa-groki", () => {
+  it.each([
+    ["juguemos a Simón dice", "simon"],
+    ["juguemos trivia", "trivia"],
+    ["búsqueda del tesoro", "tesoro"],
+  ] as const)("%s opens a session and stores %s", async (phrase, juego) => {
+    vi.spyOn(Math, "random").mockReturnValue(0.9);
+    await withFetch(
+      async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          juego?: string;
+          orden?: string;
+        };
+        if (body.juego === "simon") {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              juego: "simon",
+              orden: body.orden,
+              equivoco: false,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("{}", { status: 200 });
+      },
+      async (spy) => {
+        const { status, json } = await postGroki(
+          grokiEnvelope({ query: phrase }),
+        );
+        expect(status).toBe(200);
+        expect(json.response.shouldEndSession).toBe(false);
+        expect(json.sessionAttributes).toMatchObject({
+          juego,
+          turno: juego === "simon" ? 1 : 0,
+          puntaje: 0,
+        });
+        expect(typeof json.sessionAttributes?.pista).toBe("string");
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
+  it("Simon posts a contract orden, can set equivocarse, and asks to continue", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    await withFetch(
+      async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          orden: string;
+        };
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            juego: "simon",
+            orden: body.orden,
+            equivoco: true,
+          }),
+          { status: 200 },
+        );
+      },
+      async (spy) => {
+        const { json } = await postGroki(
+          grokiEnvelope({ query: "juguemos a Simón dice" }),
+        );
+        const juegoCall = spy.mock.calls.find((call) =>
+          String(call[0]).includes("/alexa/juego"),
+        );
+        expect(juegoCall).toBeTruthy();
+        expect(String(juegoCall![0])).toBe("https://bridge.example/alexa/juego");
+        const init = juegoCall![1] as RequestInit;
+        expect(init.method).toBe("POST");
+        expect(init.redirect).toBe("error");
+        const headers = init.headers as Record<string, string>;
+        expect(headers.Authorization).toBe("Bearer bridge-token");
+        expect(headers["Content-Type"]).toBe("application/json");
+        const body = JSON.parse(String(init.body)) as {
+          juego: string;
+          orden: string;
+          equivocarse: boolean;
+        };
+        expect(body.juego).toBe("simon");
+        expect([
+          "saltar",
+          "sentarse",
+          "saludar",
+          "bailar",
+          "estirarse",
+          "girar",
+          "cara_susto",
+          "cara_feliz",
+          "cara_sueno",
+        ]).toContain(body.orden);
+        expect(body.equivocarse).toBe(true);
+        expect(speechText(json)).toMatch(/vergüenza/);
+        expect(speechText(json)).toMatch(/Seguimos/);
+        expect(json.response.shouldEndSession).toBe(false);
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
+  it("trivia covers the four topics, scores without a model, and ends after five questions", async () => {
+    const temas = new Set(TRIVIA_QUESTIONS.map((item) => item.tema));
+    expect(temas).toEqual(new Set(["animales", "paises", "thitos", "ciencia"]));
+    expect(TRIVIA_QUESTIONS).toHaveLength(5);
+    expect(triviaAnswerMatches("El Gato", 0)).toBe(true);
+    expect(triviaAnswerMatches("Lima", 1)).toBe(true);
+
+    await withFetch(
+      async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          resultado: string;
+        };
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            juego: "trivia",
+            resultado: body.resultado,
+          }),
+          { status: 200 },
+        );
+      },
+      async (spy) => {
+        let attributes: Record<string, unknown> | undefined;
+        const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+        attributes = start.json.sessionAttributes;
+        const answers = ["gato", "lima", "armstrong", "mercurio", "ocho"];
+        let last = start.json;
+        for (const answer of answers) {
+          const turn = await postGroki(
+            grokiEnvelope({ query: answer, attributes }),
+          );
+          last = turn.json;
+          attributes = turn.json.sessionAttributes;
+        }
+        expect(speechText(last)).toMatch(/Puntaje: 5/);
+        expect(last.response.shouldEndSession).toBe(true);
+        const triviaBodies = spy.mock.calls
+          .filter((call) => String(call[0]).includes("/alexa/juego"))
+          .map((call) => JSON.parse(String((call[1] as RequestInit).body)));
+        expect(triviaBodies).toHaveLength(5);
+        expect(triviaBodies.every((body) => body.juego === "trivia")).toBe(true);
+        expect(triviaBodies.every((body) => body.resultado === "acierto")).toBe(
+          true,
+        );
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
+  it("trivia fallo posts resultado fallo", async () => {
+    await withFetch(
+      async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          resultado: string;
+        };
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            juego: "trivia",
+            resultado: body.resultado,
+          }),
+          { status: 200 },
+        );
+      },
+      async (spy) => {
+        const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+        await postGroki(
+          grokiEnvelope({
+            query: "perro",
+            attributes: start.json.sessionAttributes,
+          }),
+        );
+        const body = JSON.parse(
+          String((spy.mock.calls[0]![1] as RequestInit).body),
+        );
+        expect(body).toEqual({ juego: "trivia", resultado: "fallo" });
+      },
+    );
+  });
+
+  it("tesoro posts the clue on listo and follows si, no, and no_se", async () => {
+    const verdicts: Array<"si" | "no" | "no_se"> = ["no", "no_se", "si"];
+    await withFetch(
+      async () => {
+        const veredicto = verdicts.shift() ?? "si";
+        return new Response(
+          JSON.stringify({ veredicto, detalle: "ok" }),
+          { status: 200 },
+        );
+      },
+      async (spy) => {
+        const start = await postGroki(
+          grokiEnvelope({ query: "búsqueda del tesoro" }),
+        );
+        expect(start.json.sessionAttributes?.pista).toBe(
+          "muéstrale a Groki algo azul",
+        );
+        const no = await postGroki(
+          grokiEnvelope({
+            query: "listo",
+            attributes: start.json.sessionAttributes,
+          }),
+        );
+        expect(speechText(no.json)).toMatch(/Prueba otra vez/);
+        expect(no.json.sessionAttributes?.pista).toBe(
+          "muéstrale a Groki algo azul",
+        );
+        const unknown = await postGroki(
+          grokiEnvelope({
+            query: "listo",
+            attributes: no.json.sessionAttributes,
+          }),
+        );
+        expect(speechText(unknown.json)).toMatch(/no pudo ver bien/);
+        const yes = await postGroki(
+          grokiEnvelope({
+            query: "listo",
+            attributes: unknown.json.sessionAttributes,
+          }),
+        );
+        expect(speechText(yes.json)).toMatch(/Lo encontraste/);
+        expect(yes.json.sessionAttributes?.turno).toBe(1);
+        const tesoroCall = spy.mock.calls[0]!;
+        expect(String(tesoroCall[0])).toBe("https://bridge.example/alexa/tesoro");
+        expect(JSON.parse(String((tesoroCall[1] as RequestInit).body))).toEqual({
+          pista: "muéstrale a Groki algo azul",
+        });
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
+  it("tesoro ends after three found clues", async () => {
+    await withFetch(
+      async () =>
+        new Response(JSON.stringify({ veredicto: "si", detalle: "ok" }), {
+          status: 200,
+        }),
+      async () => {
+        let attributes = (
+          await postGroki(grokiEnvelope({ query: "juguemos a buscar el tesoro" }))
+        ).json.sessionAttributes;
+        let last;
+        for (let i = 0; i < 3; i += 1) {
+          last = await postGroki(grokiEnvelope({ query: "listo", attributes }));
+          attributes = last.json.sessionAttributes;
+        }
+        expect(speechText(last!.json)).toMatch(/Puntaje: 3/);
+        expect(last!.json.response.shouldEndSession).toBe(true);
+      },
+    );
+  });
+
+  it.each(["para", "terminar", "ya no"])(
+    "%s closes the game with the score",
+    async (phrase) => {
+      const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+      const stopped = await postGroki(
+        grokiEnvelope({
+          query: phrase,
+          attributes: start.json.sessionAttributes,
+        }),
+      );
+      expect(speechText(stopped.json)).toMatch(/Puntaje: 0/);
+      expect(stopped.json.response.shouldEndSession).toBe(true);
+    },
+  );
+
+  it("AMAZON.StopIntent closes a game with the score", async () => {
+    const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+    const stopped = await postGroki(
+      grokiEnvelope({
+        intentName: "AMAZON.StopIntent",
+        attributes: start.json.sessionAttributes,
+      }),
+    );
+    expect(speechText(stopped.json)).toMatch(/Puntaje: 0/);
+    expect(stopped.json.response.shouldEndSession).toBe(true);
+  });
+
+  it("help during a game repeats the rules and keeps the session", async () => {
+    const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+    const help = await postGroki(
+      grokiEnvelope({
+        intentName: "AMAZON.HelpIntent",
+        attributes: start.json.sessionAttributes,
+      }),
+    );
+    expect(speechText(help.json)).toMatch(/cinco preguntas/);
+    expect(help.json.response.shouldEndSession).toBe(false);
+    expect(help.json.sessionAttributes?.juego).toBe("trivia");
+  });
+
+  it("503, missing bridge, timeout, and off-contract keep the session and never wake a bot", async () => {
+    await withFetch(
+      async () =>
+        new Response(JSON.stringify({ ok: false, error: "robot_unavailable" }), {
+          status: 503,
+        }),
+      async (spy) => {
+        const { json } = await postGroki(
+          grokiEnvelope({ query: "juguemos a Simón dice" }),
+        );
+        expect(speechText(json)).toBe("Groki no está conectado.");
+        expect(json.response.shouldEndSession).toBe(false);
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+
+    await withFetch(async () => new Response("{}", { status: 200 }), async (spy) => {
+      const { json } = await postGroki(
+        grokiEnvelope({ query: "juguemos a Simón dice" }),
+        testConfig({ ROBOT_BRIDGE_URL: undefined }),
+      );
+      expect(speechText(json)).toBe("No pude hablar con Groki.");
+      expect(json.response.shouldEndSession).toBe(false);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    await withFetch(async () => {
+      const err = new Error("aborted");
+      err.name = "AbortError";
+      throw err;
+    }, async (spy) => {
+      const { json } = await postGroki(
+        grokiEnvelope({ query: "juguemos a Simón dice" }),
+      );
+      expect(speechText(json)).toBe("No pude hablar con Groki.");
+      expect(json.response.shouldEndSession).toBe(false);
+      expect(webhookCalls(spy)).toHaveLength(0);
+    });
+
+    await withFetch(
+      async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      async (spy) => {
+        const { json } = await postGroki(
+          grokiEnvelope({ query: "juguemos a Simón dice" }),
+        );
+        expect(speechText(json)).toBe("No pude hablar con Groki.");
+        expect(json.response.shouldEndSession).toBe(false);
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
+  it("functions 1-4 still work outside a game", async () => {
+    await withFetch(
+      async () =>
+        new Response(JSON.stringify({ ok: true, accion: "saludar" }), {
+          status: 200,
+        }),
+      async (spy) => {
+        const { json } = await postGroki(
+          grokiEnvelope({ query: "dile a Groki que salude" }),
+        );
+        expect(speechText(json)).toBe("¡Listo, Groki te saluda!");
+        expect(String(spy.mock.calls[0]![0])).toBe(
+          "https://bridge.example/alexa/accion",
+        );
+      },
+    );
+  });
+
+  it("game phrases on /alexa still wake Chief", async () => {
+    await withFetch(async () => new Response("{}", { status: 200 }), async (spy) => {
+      const res = await handleHttpRequest(
+        new Request("http://127.0.0.1/alexa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            version: "1.0",
+            session: { application: { applicationId: BOTS_SKILL_ID } },
+            context: {
+              System: { application: { applicationId: BOTS_SKILL_ID } },
+            },
+            request: {
+              type: "IntentRequest",
+              intent: {
+                name: "AskIntent",
+                slots: { query: { name: "query", value: "juguemos trivia" } },
+              },
+            },
+          }),
+        }),
+        testConfig(),
+      );
+      const json = (await res.json()) as {
+        response: { outputSpeech?: { text?: string } };
+      };
+      expect(json.response.outputSpeech?.text).toBe(
+        "Listo, Chief ya está en eso.",
+      );
+      expect(String(spy.mock.calls[0]![0])).toBe(WEBHOOK);
+      expect(SPEECH.welcome).toBe("Chief aquí. ¿Qué necesitas?");
+    });
+  });
+});

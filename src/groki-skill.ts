@@ -8,6 +8,15 @@ import {
 } from "./groki-comandos.js";
 import { fetchGrokiCanciones, postGrokiAccion } from "./robot-groki.js";
 import {
+  grokiJuegoAttributes,
+  helpForGame,
+  parseGrokiGameStart,
+  playGrokiGameTurn,
+  readGrokiJuegoState,
+  startGrokiGame,
+  type GrokiJuegoTurnResult,
+} from "./groki-juegos.js";
+import {
   fetchBridgeAudio,
   isAllowedBridgeAudioUrl,
 } from "./robot-audio.js";
@@ -30,6 +39,7 @@ export type GrokiAlexaSlot = {
 export type GrokiAlexaEnvelope = {
   session?: {
     application?: { applicationId?: string };
+    attributes?: Record<string, unknown>;
   };
   context?: {
     System?: {
@@ -51,6 +61,7 @@ export type GrokiAlexaEnvelope = {
 
 type SkillEnvelope = {
   version: string;
+  sessionAttributes?: Record<string, unknown>;
   response: AlexaResponse;
 };
 
@@ -64,9 +75,9 @@ const AUDIO_PLAYER_EVENTS = new Set([
 
 export const GROKI_SPEECH = {
   welcome: "Groki aquí. ¿Qué necesitas?",
-  help: "Pide una canción o un cuento, un control de Groki, hora de dormir, buenos días o modo misión.",
+  help: "Pide una canción o un cuento, un control de Groki, hora de dormir, buenos días, modo misión, o un juego: Simón dice, trivia o búsqueda del tesoro.",
   unrecognized:
-    "No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días o modo misión.",
+    "No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego.",
   robotUnavailable: "Groki no está conectado.",
   bridgeFailed: "No pude hablar con Groki.",
   askFace: "¿Qué cara quieres que ponga Groki?",
@@ -82,6 +93,16 @@ function grokiSpeech(
   options: { endSession?: boolean; reprompt?: string } = {},
 ): SkillEnvelope {
   return skillResponse(speak(text, options));
+}
+
+function juegoEnvelope(result: GrokiJuegoTurnResult): SkillEnvelope {
+  const envelope = grokiSpeech(result.speech, {
+    endSession: result.endSession,
+    reprompt: result.reprompt,
+  });
+  const attributes = grokiJuegoAttributes(result.state);
+  if (attributes) envelope.sessionAttributes = attributes;
+  return envelope;
 }
 
 function slotValue(
@@ -310,7 +331,13 @@ export async function handleGrokiAlexaEnvelope(
     return { version: "1.0", response: { shouldEndSession: true } };
   }
 
+  const gameState = readGrokiJuegoState(envelope.session?.attributes);
+
   if (type === "IntentRequest") {
+    if (intentName === "AMAZON.StopIntent" && gameState) {
+      return juegoEnvelope(await playGrokiGameTurn(config, gameState, "para"));
+    }
+
     if (
       intentName === "AMAZON.PauseIntent" ||
       intentName === "AMAZON.StopIntent" ||
@@ -327,6 +354,12 @@ export async function handleGrokiAlexaEnvelope(
     }
 
     if (intentName === "AMAZON.HelpIntent") {
+      if (gameState) {
+        const help = helpForGame(gameState.juego);
+        const kept = grokiSpeech(help, { endSession: false, reprompt: help });
+        kept.sessionAttributes = grokiJuegoAttributes(gameState);
+        return kept;
+      }
       return grokiSpeech(GROKI_SPEECH.help, {
         endSession: false,
         reprompt: GROKI_SPEECH.help,
@@ -354,6 +387,20 @@ export async function handleGrokiAlexaEnvelope(
         endSession: false,
         reprompt: GROKI_SPEECH.help,
       });
+    }
+    const started =
+      intentName === "GrokiSimonIntent"
+        ? "simon"
+        : intentName === "GrokiTriviaIntent"
+          ? "trivia"
+          : intentName === "GrokiTesoroIntent"
+            ? "tesoro"
+            : parseGrokiGameStart(spoken);
+    if (started) {
+      return juegoEnvelope(await startGrokiGame(config, started));
+    }
+    if (gameState) {
+      return juegoEnvelope(await playGrokiGameTurn(config, gameState, spoken));
     }
     return dispatchCommand(config, commandFromIntent(intentName, spoken));
   }

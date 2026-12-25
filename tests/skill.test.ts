@@ -88,6 +88,16 @@ describe("loadConfig", () => {
     expect(config.mockCos).toBe(false);
   });
 
+  it("maps ALEXA_GROKI_SKILL_ID without changing the bots skill id", () => {
+    const config = loadConfig({
+      NODE_ENV: "test",
+      SKILL_APPLICATION_ID: "amzn1.ask.skill.bots",
+      ALEXA_GROKI_SKILL_ID: "amzn1.ask.skill.groki",
+    });
+    expect(config.skillApplicationId).toBe("amzn1.ask.skill.bots");
+    expect(config.alexaGrokiSkillId).toBe("amzn1.ask.skill.groki");
+  });
+
   it("maps COS_WEBHOOK_URL and COS_WEBHOOK_KEY onto Chief", () => {
     const config = loadConfig({
       NODE_ENV: "test",

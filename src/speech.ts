@@ -1,5 +1,9 @@
 export type PlainSpeech = { type: "PlainText"; text: string };
 
+export type SsmlSpeech = { type: "SSML"; ssml: string };
+
+export type OutputSpeech = PlainSpeech | SsmlSpeech;
+
 export type AudioPlayerPlayDirective = {
   type: "AudioPlayer.Play";
   playBehavior: "REPLACE_ALL";
@@ -19,7 +23,7 @@ export type AudioPlayerStopDirective = {
 export type AlexaDirective = AudioPlayerPlayDirective | AudioPlayerStopDirective;
 
 export type Response = {
-  outputSpeech?: PlainSpeech;
+  outputSpeech?: OutputSpeech;
   reprompt?: { outputSpeech: PlainSpeech };
   shouldEndSession?: boolean;
   directives?: AlexaDirective[];
@@ -39,6 +43,40 @@ export const SPEECH = {
 
 export function ackForBot(displayName: string): string {
   return `Listo, ${displayName} ya está en eso.`;
+}
+
+export function escapeSsml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+export function speakSsml(
+  ssmlInner: string,
+  options: { endSession?: boolean; reprompt?: string } = {},
+): Response {
+  const endSession = options.endSession ?? true;
+  const response: Response = {
+    outputSpeech: {
+      type: "SSML",
+      ssml: `<speak>${ssmlInner}</speak>`,
+    },
+    shouldEndSession: endSession,
+  };
+
+  if (!endSession && options.reprompt) {
+    response.reprompt = {
+      outputSpeech: {
+        type: "PlainText",
+        text: options.reprompt,
+      },
+    };
+  }
+
+  return response;
 }
 
 export function speak(

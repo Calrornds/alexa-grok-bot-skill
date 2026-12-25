@@ -14,6 +14,8 @@ MOCK_COS = "0"
 # Replace with your own skill ID from the Alexa Developer Console.
 # Production fails closed (rejects everything) if this is unset.
 SKILL_APPLICATION_ID = "amzn1.ask.skill.<your-skill-id>"
+# Groki skill ID. Production /alexa-groki fails closed if this is unset.
+# ALEXA_GROKI_SKILL_ID = "amzn1.ask.skill.<your-groki-skill-id>"
 
 # Optional non-secret settings (override in dashboard if needed):
 # COS_WEBHOOK_TIMEOUT_MS = "6000"

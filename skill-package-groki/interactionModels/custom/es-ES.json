@@ -1,0 +1,154 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "mi groki",
+      "intents": [
+        {
+          "name": "GrokiJukeboxIntent",
+          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
+          "samples": [
+            "pon la canción {query}",
+            "pon mi última canción",
+            "pon la música",
+            "pon música",
+            "pon una canción de groki",
+            "pon una canción de groky",
+            "pon una canción de groqui",
+            "pon una canción de grokibot",
+            "pon una canción del robot"
+          ]
+        },
+        {
+          "name": "GrokiCuentoIntent",
+          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
+          "samples": [
+            "pon un cuento",
+            "pon el cuento",
+            "pon un cuento {query}",
+            "reproduce un cuento"
+          ]
+        },
+        {
+          "name": "GrokiSaludarIntent",
+          "slots": [],
+          "samples": [
+            "dile a groki que salude",
+            "dile a groky que salude",
+            "dile a groqui que salude",
+            "dile a grokibot que salude",
+            "dile al robot que salude",
+            "que groki salude",
+            "que groky salude",
+            "que groqui salude",
+            "que grokibot salude",
+            "que el robot salude"
+          ]
+        },
+        {
+          "name": "GrokiBailarIntent",
+          "slots": [],
+          "samples": [
+            "dile a groki que baile",
+            "dile a groky que baile",
+            "dile a groqui que baile",
+            "dile a grokibot que baile",
+            "dile al robot que baile",
+            "que groki baile",
+            "que el robot baile"
+          ]
+        },
+        {
+          "name": "GrokiSentarseIntent",
+          "slots": [],
+          "samples": [
+            "que se siente",
+            "dile a groki que se siente",
+            "dile a groky que se siente",
+            "dile a groqui que se siente",
+            "dile a grokibot que se siente",
+            "dile al robot que se siente",
+            "que groki se siente"
+          ]
+        },
+        {
+          "name": "GrokiFotoIntent",
+          "slots": [],
+          "samples": [
+            "dile a groki que saque una foto",
+            "dile a groky que saque una foto",
+            "dile a groqui que saque una foto",
+            "dile a grokibot que saque una foto",
+            "dile al robot que saque una foto",
+            "que groki saque una foto"
+          ]
+        },
+        {
+          "name": "GrokiCaraIntent",
+          "slots": [{ "name": "cara", "type": "AMAZON.SearchQuery" }],
+          "samples": [
+            "dile a groki que ponga cara {cara}",
+            "dile a groky que ponga cara {cara}",
+            "dile a groqui que ponga cara {cara}",
+            "dile a grokibot que ponga cara {cara}",
+            "dile al robot que ponga cara {cara}",
+            "que groki ponga cara {cara}",
+            "pon cara {cara}"
+          ]
+        },
+        {
+          "name": "GrokiDormirIntent",
+          "slots": [],
+          "samples": [
+            "hora de dormir",
+            "groki a dormir",
+            "groky a dormir",
+            "groqui a dormir",
+            "grokibot a dormir",
+            "el robot a dormir"
+          ]
+        },
+        {
+          "name": "GrokiDespertarIntent",
+          "slots": [],
+          "samples": [
+            "buenos días",
+            "buenos días groki",
+            "buenos días groky",
+            "buenos días groqui",
+            "buenos días grokibot",
+            "buenos días el robot",
+            "despierta a groki",
+            "despierta a groky",
+            "despierta a groqui",
+            "despierta a grokibot",
+            "despierta al robot",
+            "rutina de despertar"
+          ]
+        },
+        {
+          "name": "GrokiMisionIntent",
+          "slots": [],
+          "samples": [
+            "modo misión",
+            "misión espía",
+            "modo mision",
+            "mision espia"
+          ]
+        },
+        {
+          "name": "GrokiCaptureIntent",
+          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
+          "samples": ["{query}"]
+        },
+        { "name": "AMAZON.PauseIntent", "samples": [] },
+        { "name": "AMAZON.ResumeIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] },
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] }
+      ],
+      "types": []
+    }
+  }
+}

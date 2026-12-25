@@ -1,4 +1,4 @@
-# Diseño MVP: Alexa y Chief, con Linxis
+# Diseño MVP: Alexa y Chief, con Linxis y Groki
 
 Diseño actualizado. Carlos, 2026-12-22, Lima.
 
@@ -23,7 +23,7 @@ Versión en inglés: [DISENO-MVP.en.md](./DISENO-MVP.en.md). Inicio rápido: [RE
 
 ## Piezas
 
-- Skill de Alexa en **Development**. Nombre de invocación: **Chief** (`chief` en el modelo).
+- Dos skills de Alexa en **Development**, servidas por el mismo Worker. La skill de bots usa la invocación **Chief** (`chief`) y `POST /alexa`. La skill de Groki usa la invocación **mi groki** y `POST /alexa-groki`, con paquete `skill-package-groki/`.
 - Idiomas del paquete: `es-ES`, `en-US` y `en-GB`. Aunque el Echo esté en inglés, las frases de esta skill salen en español.
 - Audio Player activado en la skill, para que el Echo reproduzca audio.
 - Este servicio en Cloudflare.
@@ -42,6 +42,7 @@ No uses «despierta»: Amazon no la ofrece como frase de lanzamiento.
 - «Alexa, pregunta a Chief que Linxis: qué hay listo para revisar»: Linxis
 - «Alexa, pregunta a Chief que Lingxis: qué hay listo para revisar»: Linxis
 - «Alexa, pide a Chief que ponga la música del robot»: estación de música
+- «Alexa, abre mi groki»: skill de Groki
 
 ## Enrutado
 
@@ -92,6 +93,18 @@ Voice Monkey es opcional. Hacen falta las tres variables: `VOICE_MONKEY_URL`, `V
 
 Tras un acuse correcto, el servicio pide a Voice Monkey que lea ese mismo acuse y no espera la respuesta, para no pasar el límite de unos 8 segundos de Alexa.
 
+## Skill de Groki
+
+`POST /alexa-groki` verifica la firma de Alexa y compara el applicationId con `ALEXA_GROKI_SKILL_ID`. Si esa variable falta en producción, rechaza todo. Un pedido de la skill de bots no entra en `/alexa-groki`, ni uno de Groki en `/alexa`, cuando los dos IDs están configurados y son distintos.
+
+La skill de Groki no llama `wakeBot` ni ningún webhook de bot. El nombre hablado puede ser `groki`, `groky`, `groqui`, `grokibot` o «el robot».
+
+Jukebox: las frases de canción consultan la URL completa de `ROBOT_BRIDGE_URL` (`GET /alexa/canciones`) con `q` y `bailar=1`. Un cuento consulta la misma URL sin `bailar`. Reanudar tampoco añade `bailar`. Las reglas de HTTPS y mismo origen no cambian.
+
+Control, dormir, despertar y misión usan `POST /alexa/accion` en el origen de `ROBOT_BRIDGE_URL`, con el cuerpo del contrato (`saludar`, `bailar`, `sentarse`, `foto`, `cara` + `emocion`, `dormir`, `despertar`, `mision`). Dormir y misión responden `outputSpeech` SSML.
+
+«Buenos días» a secas en esta skill dispara `despertar`. En la skill de bots, «buenos días» sigue yendo a Chief.
+
 ## Estación de música, Plan A
 
 El puente `grok-bot-robot` corre en una máquina virtual sin Bluetooth. El ESP32-S3 del robot solo tiene Bluetooth de bajo consumo, no audio Bluetooth clásico. Plan A usa esta skill para que el Echo Dot reproduzca audio del puente por HTTPS. Alexa usa Audio Player para esa reproducción. No hay Bluetooth en este camino.
@@ -123,7 +136,7 @@ Un celular viejo en casa recibe el audio del puente por internet y lo pasa al Ec
 ## Checklist de construcción
 
 1. Crea los webhooks de Chief y, si los vas a usar, de Linxis y de cualquier otro bot.
-2. Guarda los secretos del servicio y pon `SKILL_APPLICATION_ID` en `wrangler.toml`.
+2. Guarda los secretos del servicio y pon `SKILL_APPLICATION_ID` en `wrangler.toml`. Para Groki, pon también `ALEXA_GROKI_SKILL_ID`.
 3. Pega el modelo de interacción, incluido `es-ES`, y activa Audio Player.
 4. Publica el servicio en Cloudflare y, en la consola de Alexa, en Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa`.
 5. En la pestaña Test, escribe «dile a Chief qué hay para hoy».

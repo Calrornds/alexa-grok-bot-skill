@@ -91,6 +91,10 @@ Di «Alexa, abre mi groki». Esta skill acepta el nombre `groki`, `groky`, `groq
 - Dormir: «hora de dormir» o «Groki a dormir». Alexa responde en SSML con voz suave.
 - Despertar: «buenos días», «buenos días Groki», «despierta a Groki» o «rutina de despertar».
 - Misión: «modo misión» o «misión espía». Alexa responde en SSML.
+- Juegos, con la sesión abierta: «juguemos a Simón dice» o «Simón dice con Groki»; «juguemos trivia», «concurso de trivia» o «trivia con Groki»; «búsqueda del tesoro» o «juguemos a buscar el tesoro». El estado vive en la sesión. «Para», «terminar», «ya no» o parar cierran el juego con el puntaje.
+- Simón dice manda `POST /alexa/juego` con `juego:"simon"`. A veces la orden no trae «Simón dice» y Groki puede equivocarse.
+- Trivia: cinco preguntas de animales, países, historia general y ciencia. Alexa evalúa la respuesta sin bots y manda `resultado` `acierto` o `fallo`.
+- Tesoro: tres pistas. Cuando dices «listo», la skill manda `POST /alexa/tesoro` con la pista.
 
 Si Groki no está conectado, oyes «Groki no está conectado.» Si el puente no está configurado o falla, oyes «No pude hablar con Groki.» Esta skill nunca llama al webhook de un bot.
 

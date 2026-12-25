@@ -16,6 +16,32 @@ export type GrokiAccionResult =
   | { ok: true }
   | { ok: false; reason: "unconfigured" | "unavailable" | "failed" };
 
+export const SIMON_ORDENES = [
+  "saltar",
+  "sentarse",
+  "saludar",
+  "bailar",
+  "estirarse",
+  "girar",
+  "cara_susto",
+  "cara_feliz",
+  "cara_sueno",
+] as const;
+
+export type SimonOrden = (typeof SIMON_ORDENES)[number];
+
+export type GrokiJuegoRequest =
+  | { juego: "simon"; orden: SimonOrden; equivocarse: boolean }
+  | { juego: "trivia"; resultado: "acierto" | "fallo" };
+
+export type GrokiJuegoResult =
+  | { ok: true; equivoco?: boolean }
+  | { ok: false; reason: "unconfigured" | "unavailable" | "failed" };
+
+export type GrokiTesoroResult =
+  | { ok: true; veredicto: "si" | "no" | "no_se"; detalle: string }
+  | { ok: false; reason: "unconfigured" | "unavailable" | "failed" };
+
 function parseHttpsUrl(value: string): URL | undefined {
   try {
     const url = new URL(value);
@@ -181,4 +207,137 @@ export async function postGrokiAccion(
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function postGrokiJson(
+  bridge: RobotBridgeConfig | undefined,
+  path: "/alexa/juego" | "/alexa/tesoro",
+  body: unknown,
+  timeoutMs: number,
+  fetchImpl: typeof fetch,
+): Promise<
+  | { ok: true; payload: unknown }
+  | { ok: false; reason: "unconfigured" | "unavailable" | "failed" }
+> {
+  if (!bridge) return { ok: false, reason: "unconfigured" };
+  const parsed = parseHttpsUrl(bridge.url);
+  if (!parsed) return { ok: false, reason: "failed" };
+
+  const requestUrl = new URL(path, parsed.origin);
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    grokiBridgeTimeoutMs(timeoutMs),
+  );
+  try {
+    const response = await fetchImpl(requestUrl, {
+      method: "POST",
+      headers: bridgeHeaders(bridge, true),
+      body: JSON.stringify(body),
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (response.status === 503) {
+      const payload = (await response.json().catch(() => undefined)) as
+        | { error?: string }
+        | undefined;
+      if (payload?.error === "robot_unavailable") {
+        return { ok: false, reason: "unavailable" };
+      }
+      return { ok: false, reason: "failed" };
+    }
+    if (!response.ok) return { ok: false, reason: "failed" };
+    return { ok: true, payload: (await response.json()) as unknown };
+  } catch {
+    return { ok: false, reason: "failed" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function readSimonPayload(
+  payload: unknown,
+  orden: SimonOrden,
+): { ok: true; equivoco: boolean } | undefined {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return undefined;
+  }
+  const record = payload as Record<string, unknown>;
+  if (record.ok !== true) return undefined;
+  if (record.juego !== "simon") return undefined;
+  if (record.orden !== orden) return undefined;
+  if (typeof record.equivoco !== "boolean") return undefined;
+  return { ok: true, equivoco: record.equivoco };
+}
+
+function readTriviaPayload(
+  payload: unknown,
+  resultado: "acierto" | "fallo",
+): boolean {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return false;
+  }
+  const record = payload as Record<string, unknown>;
+  return (
+    record.ok === true &&
+    record.juego === "trivia" &&
+    record.resultado === resultado
+  );
+}
+
+export async function postGrokiJuego(
+  bridge: RobotBridgeConfig | undefined,
+  request: GrokiJuegoRequest,
+  timeoutMs: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<GrokiJuegoResult> {
+  const posted = await postGrokiJson(
+    bridge,
+    "/alexa/juego",
+    request,
+    timeoutMs,
+    fetchImpl,
+  );
+  if (!posted.ok) return posted;
+  if (request.juego === "simon") {
+    const parsed = readSimonPayload(posted.payload, request.orden);
+    if (!parsed) return { ok: false, reason: "failed" };
+    return parsed;
+  }
+  if (!readTriviaPayload(posted.payload, request.resultado)) {
+    return { ok: false, reason: "failed" };
+  }
+  return { ok: true };
+}
+
+export async function postGrokiTesoro(
+  bridge: RobotBridgeConfig | undefined,
+  pista: string,
+  timeoutMs: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<GrokiTesoroResult> {
+  if (pista.length < 1 || pista.length > 120) {
+    return { ok: false, reason: "failed" };
+  }
+  const posted = await postGrokiJson(
+    bridge,
+    "/alexa/tesoro",
+    { pista },
+    timeoutMs,
+    fetchImpl,
+  );
+  if (!posted.ok) return posted;
+  const payload = posted.payload;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { ok: false, reason: "failed" };
+  }
+  const record = payload as Record<string, unknown>;
+  const veredicto = record.veredicto;
+  if (veredicto !== "si" && veredicto !== "no" && veredicto !== "no_se") {
+    return { ok: false, reason: "failed" };
+  }
+  if (typeof record.detalle !== "string") {
+    return { ok: false, reason: "failed" };
+  }
+  return { ok: true, veredicto, detalle: record.detalle };
 }

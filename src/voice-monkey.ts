@@ -4,19 +4,22 @@ export function announceVoiceMonkey(
   config: VoiceMonkeyConfig | undefined,
   speech: string,
   fetchImpl: typeof fetch = fetch,
-): void {
-  if (!config) return;
+): Promise<void> {
+  if (!config) return Promise.resolve();
   const body = JSON.stringify({
     token: config.token,
     device: config.device,
     speech,
   });
-  void fetchImpl(config.url, {
+  return fetchImpl(config.url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
     },
     body,
-  }).catch(() => undefined);
+  }).then(
+    () => undefined,
+    () => undefined,
+  );
 }

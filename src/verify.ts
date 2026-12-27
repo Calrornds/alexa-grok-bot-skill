@@ -99,7 +99,7 @@ function validateCertChain(pemCert: string): void {
   }
 }
 
-async function tryTrustChain(pemCert: string): Promise<void> {
+export async function tryTrustChain(pemCert: string): Promise<void> {
   try {
     const tls = await import("node:tls");
     const roots = tls.rootCertificates;
@@ -112,8 +112,9 @@ async function tryTrustChain(pemCert: string): Promise<void> {
     if (!matches?.length) return;
     const certs = matches.map((pem) => pki.certificateFromPem(pem));
     pki.verifyCertificateChain(caStore, certs);
-  } catch {
-    // Workers without a full root store still rely on leaf+SAN+signature checks.
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    console.warn("[verify] trust chain check failed", reason);
   }
 }
 

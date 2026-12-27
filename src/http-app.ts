@@ -23,6 +23,8 @@ import {
 
 export type EnvLike = Record<string, string | undefined>;
 
+export type WaitUntil = (promise: Promise<unknown>) => void;
+
 type AlexaSlot = {
   name?: string;
   value?: string;
@@ -152,12 +154,24 @@ function stopResponse(): SkillEnvelope {
   });
 }
 
+function wakeLogData(data: unknown): unknown {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return data ?? "";
+  }
+  const record = { ...(data as Record<string, unknown>) };
+  delete record.query;
+  delete record.message;
+  delete record.bodyText;
+  return record;
+}
+
 async function wakeBot(
   config: AppConfig,
   bot: BotTarget,
   query: string,
   requestId: string,
   timestamp: string,
+  waitUntil?: WaitUntil,
 ): Promise<SkillEnvelope> {
   const payload: WakePayload = {
     query,
@@ -179,7 +193,7 @@ async function wakeBot(
     mock: allowMock,
     timeoutMs: config.cosWebhookTimeoutMs,
     log: (message, data) => {
-      console.log(`[wake] ${message}`, data ?? "");
+      console.log(`[wake] ${message}`, wakeLogData(data));
     },
   });
 
@@ -197,7 +211,8 @@ async function wakeBot(
 
   const ack = ackForBot(bot.displayName);
   if (!isSensitiveVoiceQuery(query)) {
-    announceVoiceMonkey(config.voiceMonkey, ack);
+    const pending = announceVoiceMonkey(config.voiceMonkey, ack);
+    waitUntil?.(pending);
   }
   return alexaSpeech(ack, { endSession: true });
 }
@@ -243,6 +258,7 @@ async function resumePlayback(
 async function handleAlexaEnvelope(
   config: AppConfig,
   envelope: AlexaEnvelope,
+  waitUntil?: WaitUntil,
 ): Promise<SkillEnvelope> {
   const request = envelope.request;
   const type = request?.type ?? "";
@@ -287,6 +303,7 @@ async function handleAlexaEnvelope(
         routed.query,
         request?.requestId ?? "unknown",
         request?.timestamp ?? new Date().toISOString(),
+        waitUntil,
       );
     }
 
@@ -343,6 +360,7 @@ async function handleAlexaEnvelope(
 export async function handleHttpRequest(
   request: Request,
   config: AppConfig,
+  waitUntil?: WaitUntil,
 ): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -403,16 +421,12 @@ export async function handleHttpRequest(
         return jsonResponse(400, { error: "invalid_application_id" });
       }
 
-      const out = await handleAlexaEnvelope(config, envelope);
+      const out = await handleAlexaEnvelope(config, envelope, waitUntil);
       const serialized = JSON.stringify(out);
       console.log("[alexa] response", {
         requestType: envelope.request?.type,
         intentName: envelope.request?.intent?.name,
-        query: slotValue(envelope.request?.intent?.slots, "query") || null,
         bodyLength: serialized.length,
-        speech:
-          (out.response as { outputSpeech?: { text?: string } })?.outputSpeech
-            ?.text ?? null,
       });
       return jsonResponse(200, out);
     } catch (err) {
@@ -462,18 +476,10 @@ export async function handleHttpRequest(
 
       const out = await handleGrokiAlexaEnvelope(config, envelope);
       const serialized = JSON.stringify(out);
-      const speech = out.response.outputSpeech;
       console.log("[alexa-groki] response", {
         requestType: envelope.request?.type,
         intentName: envelope.request?.intent?.name,
-        query: slotValue(envelope.request?.intent?.slots, "query") || null,
         bodyLength: serialized.length,
-        speech:
-          speech?.type === "SSML"
-            ? speech.ssml
-            : speech?.type === "PlainText"
-              ? speech.text
-              : null,
       });
       return jsonResponse(200, out);
     } catch (err) {

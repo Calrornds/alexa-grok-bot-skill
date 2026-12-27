@@ -119,6 +119,65 @@ describe("request logs", () => {
       captured.restore();
     }
   });
+
+  it("omits Groki query and SSML speech from /alexa-groki logs", async () => {
+    const query = "hora de dormir";
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ ok: true, accion: "dormir" }), {
+          status: 200,
+        }),
+    );
+    const original = globalThis.fetch;
+    globalThis.fetch = fetchImpl as unknown as typeof fetch;
+    const captured = captureConsole();
+    try {
+      const res = await handleHttpRequest(
+        new Request("http://localhost/alexa-groki", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            version: "1.0",
+            session: {
+              application: { applicationId: "amzn1.ask.skill.groki-skill-id" },
+            },
+            context: {
+              System: {
+                application: { applicationId: "amzn1.ask.skill.groki-skill-id" },
+              },
+            },
+            request: {
+              type: "IntentRequest",
+              requestId: "amzn1.echo-api.request.groki-ssml-log",
+              timestamp: "2026-10-05T21:00:00Z",
+              intent: {
+                name: "GrokiCaptureIntent",
+                slots: { query: { name: "query", value: query } },
+              },
+            },
+          }),
+        }),
+        testConfig({
+          ROBOT_BRIDGE_URL: "https://bridge.example/alexa/canciones",
+        }),
+      );
+      const body = (await res.json()) as {
+        response: { outputSpeech?: { type?: string; ssml?: string } };
+      };
+      const ssml = body.response.outputSpeech?.ssml ?? "";
+      const joined = captured.lines.join("\n");
+      expect(body.response.outputSpeech?.type).toBe("SSML");
+      expect(ssml.length).toBeGreaterThan(0);
+      expect(joined).toContain("IntentRequest");
+      expect(joined).toContain("GrokiCaptureIntent");
+      expect(joined).not.toContain(query);
+      expect(joined).not.toContain(ssml);
+      expect(joined).not.toContain("Hora de dormir");
+    } finally {
+      captured.restore();
+      globalThis.fetch = original;
+    }
+  });
 });
 
 describe("sensitive query matching", () => {
@@ -126,6 +185,48 @@ describe("sensitive query matching", () => {
     expect(isSensitiveVoiceQuery("medico")).toBe(true);
     expect(isSensitiveVoiceQuery("médico")).toBe(true);
     expect(isSensitiveVoiceQuery("qué hay para hoy")).toBe(false);
+  });
+
+  it("does not announce when the spoken query is médico", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
+    const original = globalThis.fetch;
+    globalThis.fetch = fetchImpl as unknown as typeof fetch;
+    const envelope = loadFixture("ask-intent.json") as {
+      request: { intent: { slots: { query: { value?: string } } } };
+    };
+    envelope.request.intent.slots.query.value = "médico";
+    const waited: Promise<unknown>[] = [];
+    try {
+      const res = await worker.fetch(
+        new Request("https://example.workers.dev/alexa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(envelope),
+        }),
+        {
+          NODE_ENV: "development",
+          DEV_SKIP_VERIFY: "1",
+          MOCK_COS: "1",
+          VOICE_MONKEY_URL: "https://example.com/voice-monkey",
+          VOICE_MONKEY_TOKEN: "vm-token",
+          VOICE_MONKEY_DEVICE: "echo",
+        },
+        {
+          waitUntil(promise: Promise<unknown>) {
+            waited.push(promise);
+          },
+        },
+      );
+      expect(res.status).toBe(200);
+      expect(waited).toHaveLength(0);
+      expect(
+        fetchImpl.mock.calls.some((call) =>
+          String(call[0]).includes("voice-monkey"),
+        ),
+      ).toBe(false);
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });
 
@@ -192,7 +293,9 @@ describe("trust chain logging", () => {
       ).resolves.toBeUndefined();
       expect(warn.mock.calls.length).toBeGreaterThan(0);
       const logged = warn.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
-      expect(logged.length).toBeGreaterThan(0);
+      expect(logged).toContain("[verify] trust chain check failed");
+      const reason = logged.replace("[verify] trust chain check failed", "").trim();
+      expect(reason.length).toBeGreaterThan(0);
     } finally {
       warn.mockRestore();
     }

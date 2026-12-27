@@ -53,6 +53,10 @@ export function routeVoiceQuery(rawQuery: string, bots: BotTarget[]): RoutedQuer
 const SENSITIVE =
   /\b(salud|medic(?:o|ina|amento)?s?|dinero|banco|familia|rr\.?\s*hh|recursos humanos)\b/i;
 
+function foldAccents(value: string): string {
+  return value.normalize("NFD").replace(/\p{M}/gu, "");
+}
+
 export function isSensitiveVoiceQuery(query: string): boolean {
-  return SENSITIVE.test(query);
+  return SENSITIVE.test(foldAccents(query));
 }

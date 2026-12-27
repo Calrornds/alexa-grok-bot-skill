@@ -20,9 +20,21 @@ export function configFromWorkerEnv(env: WorkerEnv): AppConfig {
   });
 }
 
+export type WorkerExecutionContext = {
+  waitUntil(promise: Promise<unknown>): void;
+};
+
 export default {
-  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: WorkerEnv,
+    ctx?: WorkerExecutionContext,
+  ): Promise<Response> {
     const config = configFromWorkerEnv(env);
-    return handleHttpRequest(request, config);
+    return handleHttpRequest(
+      request,
+      config,
+      ctx ? (promise) => ctx.waitUntil(promise) : undefined,
+    );
   },
 };

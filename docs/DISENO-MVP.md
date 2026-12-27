@@ -26,7 +26,7 @@ Versión en inglés: [DISENO-MVP.en.md](./DISENO-MVP.en.md). Inicio rápido: [RE
 ## Piezas
 
 - Dos skills de Alexa en **Development**, servidas por el mismo servicio. La skill de bots usa la invocación **Chief** (`chief`) y `POST /alexa`. La skill de Groki usa la invocación **mi groki** y `POST /alexa-groki`, con paquete `skill-package-groki/`.
-- Idiomas del paquete de bots: `es-ES`, `en-US` y `en-GB`. El paquete de Groki en este repositorio solo trae `es-ES`. Aunque el Echo esté en inglés, las frases de estas skills salen en español.
+- Idiomas del paquete de bots: `es-ES`, `en-US` y `en-GB`. El paquete de Groki en este repositorio solo trae `es-ES`. En la skill de bots, aunque el Echo esté en inglés, las frases salen en español.
 - Audio Player activado en cada skill, para que el Echo reproduzca audio.
 - Este servicio en Cloudflare.
 - Rutinas con webhook, la dirección a la que el bot recibe el aviso, en Chief y, si lo configuras, en Linxis. Otros bots entran cuando pones su URL de webhook.
@@ -48,7 +48,7 @@ No uses «despierta»: Amazon no la ofrece como frase de lanzamiento. En la skil
 - «Alexa, pregunta a Chief que Lingxis: qué hay listo para revisar»: Linxis
 - «Alexa, pide a Chief que ponga la música del robot»: estación de música
 - «Alexa, abre mi groki»: skill de Groki
-- «Alexa, pide a mi groki que ponga la música»: canción con baile, en la skill de Groki
+- Con la skill de Groki abierta, «pon la música»: canción con baile
 
 ## Enrutado
 
@@ -115,9 +115,9 @@ Ayuda: `Pide una canción o un cuento, un control de Groki, hora de dormir, buen
 
 Si no se entiende: `No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego.`
 
-Canciones: las frases de canción consultan la URL completa de `ROBOT_BRIDGE_URL` y añaden `bailar=1`. Un cuento consulta la misma URL sin `bailar`. Reanudar tampoco añade `bailar`. Las reglas de HTTPS y mismo sitio web no cambian. Si el audio falla, oyes «No pude obtener el audio del puente.» o «Esa URL de audio no es válida.»
+Canciones: las frases de canción consultan `ROBOT_BRIDGE_URL`, que tiene que apuntar a `GET /alexa/canciones`, con `q` y `bailar=1`. Un cuento consulta la misma URL sin `bailar`. Reanudar tampoco añade `bailar`. Las reglas de HTTPS y mismo sitio web no cambian. Si el audio falla, oyes «No pude obtener el audio del puente.» o «Esa URL de audio no es válida.»
 
-Control, dormir, despertar y misión piden la acción al puente, en el mismo sitio web que `ROBOT_BRIDGE_URL`. Dormir y misión responden con voz marcada: dormir en voz suave, misión con anuncio y voz baja.
+Control, dormir, despertar y misión usan `POST /alexa/accion` en el mismo sitio web que `ROBOT_BRIDGE_URL`, con `saludar`, `bailar`, `sentarse`, `foto`, `cara`, `dormir`, `despertar` o `mision`. Dormir responde en voz suave. Misión dice «Atención. Modo misión espía activado.» y, en voz baja, «Groki entra en silencio.»
 
 «Buenos días» a secas en esta skill despierta a Groki.
 
@@ -129,7 +129,7 @@ Si pides una cara que la skill no reconoce, Alexa pregunta «¿Qué cara quieres
 
 Objetivo: jugar por turnos con Groki, con la sesión abierta.
 
-Los juegos viven solo en `/alexa-groki`. Al empezar, Alexa deja la sesión abierta y guarda el juego, el turno, el puntaje y la pista. Lo dicho en el turno siguiente es la respuesta.
+Los juegos viven solo en `/alexa-groki`. Al empezar, Alexa deja la sesión abierta y guarda el juego, el turno, el puntaje y la pista. Lo dicho en el turno siguiente es la respuesta. Simón dice y trivia usan `POST /alexa/juego`. El tesoro usa `POST /alexa/tesoro` cuando dices «listo».
 
 Inicio:
 
@@ -141,9 +141,9 @@ Inicio:
 
 Pedir ayuda durante un juego repite las reglas y deja la sesión abierta.
 
-Simón dice: Alexa dicta una de nueve órdenes. A veces la orden no trae «Simón dice». A veces Groki se equivoca y Alexa dice «Groki se equivocó y puso cara de vergüenza.» Luego pregunta «¿Seguimos?» Para seguir: «sí», «seguimos», «sigue», «otra» o «dale».
+Simón dice: Alexa dicta una de nueve órdenes. A veces la orden no trae «Simón dice». Haz la orden solo si la trae. A veces Groki se equivoca y Alexa dice «Groki se equivocó y puso cara de vergüenza.» Luego pregunta «¿Seguimos?» Para seguir: «sí», «seguimos», «sigue», «otra» o «dale». Cada ronda que sigues suma un punto.
 
-Trivia: cinco preguntas fijas de animales, países, historia general y ciencia. Alexa evalúa la respuesta sin bots. Acepta mayúsculas, tildes y algunas variantes. Al final dice el puntaje de 5. Las preguntas de historia son generales: este repositorio no tiene datos públicos de una familia.
+Trivia: cinco preguntas fijas de animales, países, historia general y ciencia. Alexa evalúa la respuesta sin bots. Acepta mayúsculas, tildes y algunas variantes. Al final dice el puntaje de 5.
 
 Tesoro: tres pistas, en este orden: algo azul, un juguete, algo rojo. Cuando dices «listo», el puente mira y responde si lo encontró, si no, o si no pudo ver bien. Alexa no lee en voz alta un detalle extra del puente.
 
@@ -213,8 +213,8 @@ Un celular viejo en casa recibe el audio del puente por internet y lo pasa al Ec
 
 ## Pendiente
 
-Este repositorio no incluye el puente del robot. La reproducción en el Echo solo funciona si ese servicio responde en `ROBOT_BRIDGE_URL` con una URL HTTPS del mismo sitio web.
+Este repositorio no incluye el puente del robot. La reproducción en el Echo solo funciona si ese servicio responde en `ROBOT_BRIDGE_URL` (`GET /alexa/canciones`) con una URL HTTPS del mismo sitio web.
 
-Los controles, las rutinas y los juegos de Groki solo funcionan si ese mismo puente atiende las acciones, los juegos y el tesoro.
+Los controles, las rutinas y los juegos de Groki solo funcionan si ese mismo puente atiende `POST /alexa/accion`, `POST /alexa/juego` y `POST /alexa/tesoro`.
 
 El paquete de Groki en este repositorio solo trae el modelo `es-ES`.

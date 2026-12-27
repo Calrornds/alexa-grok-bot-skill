@@ -26,7 +26,7 @@ Spanish twin: [DISENO-MVP.md](./DISENO-MVP.md). Quick start: [README.en.md](../R
 ## Pieces
 
 - Two Alexa skills in **Development**, served by the same service. The bots skill uses the invocation name **Chief** (`chief`) and `POST /alexa`. The Groki skill uses the invocation name **mi groki** and `POST /alexa-groki`, with package `skill-package-groki/`.
-- Bots package languages: `es-ES`, `en-US`, and `en-GB`. The Groki package in this repository only includes `es-ES`. Even if the Echo is in English, these skills speak Spanish.
+- Bots package languages: `es-ES`, `en-US`, and `en-GB`. The Groki package in this repository only includes `es-ES`. In the bots skill, even if the Echo is in English, the phrases come out in Spanish.
 - Audio Player turned on in each skill, so the Echo can play audio.
 - This Cloudflare service.
 - Routines with a webhook, the address where the bot receives the notice, on Chief and, if you configure it, on Linxis. Other bots join when you set their webhook URL.
@@ -48,7 +48,7 @@ Do not use «despierta»: Amazon does not offer it as a launch phrase. In the Gr
 - «Alexa, pregunta a Chief que Lingxis: qué hay listo para revisar»: Linxis
 - «Alexa, pide a Chief que ponga la música del robot»: music station
 - «Alexa, abre mi groki»: Groki skill
-- «Alexa, pide a mi groki que ponga la música»: song with dance, in the Groki skill
+- With the Groki skill open, «pon la música»: song with dance
 
 ## Routing
 
@@ -115,9 +115,9 @@ Help: `Pide una canción o un cuento, un control de Groki, hora de dormir, bueno
 
 If it is not understood: `No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego.`
 
-Songs: song phrases look up the full `ROBOT_BRIDGE_URL` and add `bailar=1`. A story looks up the same URL without `bailar`. Resume also does not add `bailar`. The HTTPS and same-website rules do not change. If audio fails, you hear «No pude obtener el audio del puente.» or «Esa URL de audio no es válida.»
+Songs: song phrases look up `ROBOT_BRIDGE_URL`, which must point at `GET /alexa/canciones`, with `q` and `bailar=1`. A story looks up the same URL without `bailar`. Resume also does not add `bailar`. The HTTPS and same-website rules do not change. If audio fails, you hear «No pude obtener el audio del puente.» or «Esa URL de audio no es válida.»
 
-Control, sleep, wake, and mission ask the bridge for the action, on the same website as `ROBOT_BRIDGE_URL`. Sleep and mission answer with marked speech: sleep in a soft voice, mission with an announcement and a low voice.
+Control, sleep, wake, and mission use `POST /alexa/accion` on the same website as `ROBOT_BRIDGE_URL`, with `saludar`, `bailar`, `sentarse`, `foto`, `cara`, `dormir`, `despertar`, or `mision`. Sleep answers in a soft voice. Mission says «Atención. Modo misión espía activado.» and, in a low voice, «Groki entra en silencio.»
 
 Bare «buenos días» in this skill wakes Groki.
 
@@ -129,7 +129,7 @@ If you ask for a face the skill does not recognise, Alexa asks «¿Qué cara qui
 
 Goal: play turn by turn with Groki, with the session open.
 
-Games live only on `/alexa-groki`. When a game starts, Alexa keeps the session open and stores the game, the turn, the score, and the clue. What you say on the next turn is the answer.
+Games live only on `/alexa-groki`. When a game starts, Alexa keeps the session open and stores the game, the turn, the score, and the clue. What you say on the next turn is the answer. Simon says and trivia use `POST /alexa/juego`. Treasure uses `POST /alexa/tesoro` when you say «listo».
 
 Start:
 
@@ -141,9 +141,9 @@ Start:
 
 Asking for help during a game repeats the rules and keeps the session open.
 
-Simon says: Alexa dictates one of nine orders. Sometimes the order does not include «Simón dice». Sometimes Groki gets it wrong and Alexa says «Groki se equivocó y puso cara de vergüenza.» Then it asks «¿Seguimos?» To continue: «sí», «seguimos», «sigue», «otra», or «dale».
+Simon says: Alexa dictates one of nine orders. Sometimes the order does not include «Simón dice». Do the order only if it includes that phrase. Sometimes Groki gets it wrong and Alexa says «Groki se equivocó y puso cara de vergüenza.» Then it asks «¿Seguimos?» To continue: «sí», «seguimos», «sigue», «otra», or «dale». Each round you continue adds one point.
 
-Trivia: five fixed questions about animals, countries, general history, and science. Alexa marks the answer without bots. It accepts capitals, accents, and some variants. At the end it says the score out of 5. The history questions are general: this repository has no public family data.
+Trivia: five fixed questions about animals, countries, general history, and science. Alexa marks the answer without bots. It accepts capitals, accents, and some variants. At the end it says the score out of 5.
 
 Treasure: three clues, in this order: something blue, a toy, something red. When you say «listo», the bridge looks and answers whether it found it, whether it did not, or whether it could not see well. Alexa does not read an extra detail from the bridge aloud.
 
@@ -213,8 +213,8 @@ An old phone at home receives bridge audio over the internet and passes it to th
 
 ## Pending
 
-This repository does not include the robot bridge. Playback on the Echo works only if that service answers at `ROBOT_BRIDGE_URL` with an HTTPS URL on the same website.
+This repository does not include the robot bridge. Playback on the Echo works only if that service answers at `ROBOT_BRIDGE_URL` (`GET /alexa/canciones`) with an HTTPS URL on the same website.
 
-Groki controls, routines, and games work only if that same bridge handles actions, games, and treasure.
+Groki controls, routines, and games work only if that same bridge handles `POST /alexa/accion`, `POST /alexa/juego`, and `POST /alexa/tesoro`.
 
 The Groki package in this repository only includes the `es-ES` model.

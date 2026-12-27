@@ -1,10 +1,10 @@
-# Alexa skill for Chief
+# Alexa skills for Chief and Groki
 
 Talk to your bots from an Amazon Echo. Say "Alexa, dile a Chief qué hay para hoy". Alexa answers "Listo, Chief ya está en eso." The detail arrives later in the bot chat.
 
 This guide is for you if you install or use the Cloudflare service and an Echo. The same service serves two private skills. The bots skill uses the invocation name **Chief** and the `/alexa` path. By default the request goes to Chief. You reach Linxis with the spoken prefix `que Linxis:` or `que Lingxis:`. The Groki skill uses the invocation name **mi groki** and the `/alexa-groki` path. That skill talks only to the Groki bridge: songs with dance, controls, sleep, wake, mission, and turn-based games. It does not wake bots.
 
-Spanish version: [README.md](./README.md). Spoken examples stay in Spanish because that is what you say to Alexa. The Echo still speaks Spanish even when the skill locale is English.
+Spanish version: [README.md](./README.md). Spoken examples stay in Spanish because that is what you say to Alexa. In the bots skill, the Echo still speaks Spanish even when the skill locale is English. The Groki package in this repository only includes `es-ES`.
 
 Guides:
 
@@ -54,7 +54,7 @@ Then, on the Echo: "Alexa, dile a Chief qué hay para hoy."
 
 ## Groki quick start
 
-Do this after the quick start above, or in parallel if you will only use Groki. You need `ROBOT_BRIDGE_URL`. The Groki package in this repository only includes the `es-ES` model.
+Do this after the quick start above. If you will only use Groki, first run `npm ci` and `npx wrangler login`, and you do not need the bots skill. You need `ROBOT_BRIDGE_URL`. The Groki package in this repository only includes the `es-ES` model. This skill's language must match the Echo language.
 
 1. Create another skill: Create Skill, Custom, Provision your own.
 2. Paste the model from `skill-package-groki/interactionModels/custom/es-ES.json`. The invocation name is `mi groki`.
@@ -62,9 +62,9 @@ Do this after the quick start above, or in parallel if you will only use Groki. 
 4. Save and click **Build Model**.
 5. Copy this skill's skill ID.
 6. Uncomment `ALEXA_GROKI_SKILL_ID` in `wrangler.toml` and put that ID there. It is not a secret. If it is missing in production, `/alexa-groki` rejects every request.
-7. If you have not stored `ROBOT_BRIDGE_URL` yet, store it now. Without that URL, Groki cannot move or play audio.
-8. Deploy again with `npm run deploy`.
-9. In the Groki skill console, Endpoint, HTTPS, paste `https://<your-worker>.<your-subdomain>.workers.dev/alexa-groki`. Choose the same SSL option. Save.
+7. If you have not stored `ROBOT_BRIDGE_URL` yet, store it now: `npx wrangler secret put ROBOT_BRIDGE_URL`. Without that URL, Groki cannot move or play audio.
+8. Deploy with `npm run deploy`. Wrangler prints `https://<your-worker>.<your-subdomain>.workers.dev`.
+9. In the Groki skill console, Endpoint, HTTPS, paste `https://<your-worker>.<your-subdomain>.workers.dev/alexa-groki`. Choose the SSL option for a subdomain with a wildcard certificate. Save.
 10. On the Test tab, set Development. Type "abre mi groki". You should hear "Groki aquí. ¿Qué necesitas?"
 
 Then, on the Echo: "Alexa, abre mi groki."
@@ -130,7 +130,7 @@ With the skill open:
 3. If you ask for a face the skill does not recognise, Alexa asks "¿Qué cara quieres que ponga Groki?" and does not move the robot.
 4. Say "hora de dormir" or "Groki a dormir". Alexa speaks softly: "Hora de dormir. Groki ya se va a descansar."
 5. Say "buenos días", "buenos días Groki", "despierta a Groki", or "rutina de despertar". You hear "¡Buenos días! Groki ya despertó."
-6. Say "modo misión" or "misión espía". Alexa announces the mission and lowers its voice: "Groki entra en silencio."
+6. Say "modo misión" or "misión espía". You hear "Atención. Modo misión espía activado." and, in a low voice, "Groki entra en silencio."
 
 Faces it recognises, spoken in Spanish: neutral, feliz or contento, triste, enojado, sorprendido, pensando, guiño, cool, riendo, amor or cariñoso, llorando, confundido, vergüenza or avergonzado, sueño or dormido, seguro, rico, beso, relajado, susto or asustado, tonto or gracioso.
 
@@ -160,7 +160,7 @@ If Groki is not connected or the bridge fails during a game, you hear the notice
 2. You hear "Jugamos a Simón dice." and an order, for example "Simón dice: salta." Groki tries to do that order.
 3. Sometimes the order does not include "Simón dice". Sometimes Groki gets it wrong. Then you hear "Groki se equivocó y puso cara de vergüenza."
 4. Alexa asks "¿Seguimos?"
-5. Say "sí", "seguimos", "sigue", "otra", or "dale" for another round.
+5. Do the order only if it includes "Simón dice". Then say "sí", "seguimos", "sigue", "otra", or "dale" for another round. Each round you continue adds one point.
 6. Say "para" when you want to stop. You hear the score.
 
 The orders are: salta, siéntate, saluda, baila, estírate, gira, pon cara de susto, pon cara feliz, and pon cara de sueño.

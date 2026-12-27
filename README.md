@@ -1,4 +1,4 @@
-# Skill de Alexa para Chief
+# Skills de Alexa para Chief y Groki
 
 Habla con tus bots desde un Amazon Echo. Di «Alexa, dile a Chief qué hay para hoy». Alexa responde «Listo, Chief ya está en eso.» El detalle llega después al chat del bot.
 
@@ -54,7 +54,7 @@ Luego, en el Echo: «Alexa, dile a Chief qué hay para hoy.»
 
 ## Inicio rápido de Groki
 
-Haz esto después del inicio rápido de arriba, o en paralelo si solo vas a usar Groki. Necesitas `ROBOT_BRIDGE_URL`. El paquete de Groki en este repositorio solo trae el modelo `es-ES`.
+Haz esto después del inicio rápido de arriba. Si solo vas a usar Groki, corre antes `npm ci` y `npx wrangler login`, y no necesitas la skill de bots. Necesitas `ROBOT_BRIDGE_URL`. El paquete de Groki en este repositorio solo trae el modelo `es-ES`. El idioma de esta skill tiene que coincidir con el del Echo.
 
 1. Crea otra skill: Create Skill, Custom, Provision your own.
 2. Pega el modelo de `skill-package-groki/interactionModels/custom/es-ES.json`. El nombre de invocación es `mi groki`.
@@ -62,9 +62,9 @@ Haz esto después del inicio rápido de arriba, o en paralelo si solo vas a usar
 4. Guarda y pulsa **Build Model**.
 5. Copia el skill ID de esta skill.
 6. Quita el comentario de `ALEXA_GROKI_SKILL_ID` en `wrangler.toml` y pon ese ID. No es un secreto. Si falta en producción, `/alexa-groki` rechaza todas las peticiones.
-7. Si aún no guardaste `ROBOT_BRIDGE_URL`, guárdalo ahora. Sin esa URL, Groki no puede moverse ni reproducir audio.
-8. Vuelve a publicar con `npm run deploy`.
-9. En la consola de la skill de Groki, Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa-groki`. Elige la misma opción SSL. Guarda.
+7. Si aún no guardaste `ROBOT_BRIDGE_URL`, guárdalo ahora: `npx wrangler secret put ROBOT_BRIDGE_URL`. Sin esa URL, Groki no puede moverse ni reproducir audio.
+8. Publica con `npm run deploy`. Wrangler muestra `https://<tu-worker>.<tu-subdominio>.workers.dev`.
+9. En la consola de la skill de Groki, Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa-groki`. Elige la opción SSL de subdominio con certificado comodín. Guarda.
 10. En la pestaña Test, pon Development. Escribe «abre mi groki». Deberías oír «Groki aquí. ¿Qué necesitas?»
 
 Luego, en el Echo: «Alexa, abre mi groki.»
@@ -130,7 +130,7 @@ Con la skill abierta:
 3. Si pides una cara que la skill no reconoce, Alexa pregunta «¿Qué cara quieres que ponga Groki?» y no mueve al robot.
 4. Di «hora de dormir» o «Groki a dormir». Alexa habla en voz suave: «Hora de dormir. Groki ya se va a descansar.»
 5. Di «buenos días», «buenos días Groki», «despierta a Groki» o «rutina de despertar». Oyes «¡Buenos días! Groki ya despertó.»
-6. Di «modo misión» o «misión espía». Alexa anuncia la misión y baja la voz: «Groki entra en silencio.»
+6. Di «modo misión» o «misión espía». Oyes «Atención. Modo misión espía activado.» y, en voz baja, «Groki entra en silencio.»
 
 Las caras que reconoce, dichas en español: neutral, feliz o contento, triste, enojado, sorprendido, pensando, guiño, cool, riendo, amor o cariñoso, llorando, confundido, vergüenza o avergonzado, sueño o dormido, seguro, rico, beso, relajado, susto o asustado, tonto o gracioso.
 
@@ -160,7 +160,7 @@ Si Groki no está conectado o el puente falla durante un juego, oyes el aviso y 
 2. Oyes «Jugamos a Simón dice.» y una orden, por ejemplo «Simón dice: salta.» Groki intenta hacer esa orden.
 3. A veces la orden no trae «Simón dice». A veces Groki se equivoca. Entonces oyes «Groki se equivocó y puso cara de vergüenza.»
 4. Alexa pregunta «¿Seguimos?»
-5. Di «sí», «seguimos», «sigue», «otra» o «dale» para otra ronda.
+5. Haz la orden solo si trae «Simón dice». Luego di «sí», «seguimos», «sigue», «otra» o «dale» para otra ronda. Cada ronda que sigues suma un punto.
 6. Di «para» cuando quieras terminar. Oyes el puntaje.
 
 Las órdenes son: salta, siéntate, saluda, baila, estírate, gira, pon cara de susto, pon cara feliz y pon cara de sueño.

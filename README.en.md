@@ -1,10 +1,10 @@
-# Alexa skill for Chief
+# Alexa skills for Chief and Groki
 
 Talk to your bots from an Amazon Echo. Say "Alexa, dile a Chief qué hay para hoy". Alexa answers "Listo, Chief ya está en eso." The detail arrives later in the bot chat.
 
-This skill is for you if you install or use the Cloudflare service and an Echo. The invocation name is **Chief**. By default the request goes to Chief. You reach Linxis with the spoken prefix `que Linxis:` or `que Lingxis:`. You can also ask the Echo to play robot audio.
+This guide is for you if you install or use the Cloudflare service and an Echo. The same service serves two private skills. The bots skill uses the invocation name **Chief** and the `/alexa` path. By default the request goes to Chief. You reach Linxis with the spoken prefix `que Linxis:` or `que Lingxis:`. The Groki skill uses the invocation name **mi groki** and the `/alexa-groki` path. That skill talks only to the Groki bridge: songs with dance, controls, sleep, wake, mission, and turn-based games. It does not wake bots.
 
-Spanish version: [README.md](./README.md). Spoken examples stay in Spanish because that is what you say to Alexa. The Echo still speaks Spanish even when the skill locale is English.
+Spanish version: [README.md](./README.md). Spoken examples stay in Spanish because that is what you say to Alexa. In the bots skill, the Echo still speaks Spanish even when the skill locale is English. The Groki package in this repository only includes `es-ES`.
 
 Guides:
 
@@ -21,7 +21,7 @@ Anyone near the Echo can talk to it. Alexa does not check who spoke. Every reque
 
 ## Quick start
 
-You need Node 22 or newer, a Cloudflare account, an Amazon developer account, and Chief's webhook URL and key. If you will use Linxis, robot music, or Voice Monkey, have those details too.
+You need Node 22 or newer, a Cloudflare account, an Amazon developer account, and Chief's webhook URL and key. If you will use Linxis, robot music, or Voice Monkey, have those details too. If you will use Groki, have the robot bridge URL.
 
 1. Create the skill in the [Alexa Developer Console](https://developer.amazon.com/alexa/console/ask): Create Skill, Custom, Provision your own.
 2. Paste the model from `skill-package/interactionModels/custom/es-ES.json`. The invocation name is `chief`.
@@ -29,7 +29,7 @@ You need Node 22 or newer, a Cloudflare account, an Amazon developer account, an
 4. Under Interfaces, turn on Audio Player, Alexa's audio playback.
 5. Save and click **Build Model**.
 6. Copy the skill ID (`amzn1.ask.skill.…`).
-7. Put that ID in `wrangler.toml`, under `[vars]`, key `SKILL_APPLICATION_ID`. It is not a secret. If it is missing, the service rejects every request.
+7. Put that ID in `wrangler.toml`, under `[vars]`, key `SKILL_APPLICATION_ID`. It is not a secret. If it is missing, `/alexa` rejects every request.
 8. Install, sign in to Cloudflare, and store the secrets:
 
    ```bash
@@ -45,12 +45,29 @@ You need Node 22 or newer, a Cloudflare account, an Amazon developer account, an
 
 9. If you will play robot audio, also store `ROBOT_BRIDGE_URL`. The token and Cloudflare Access keys are optional: `ROBOT_BRIDGE_TOKEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`.
 10. Deploy with `npm run deploy`. Wrangler prints `https://<your-worker>.<your-subdomain>.workers.dev`.
-11. In the console, Endpoint, HTTPS, paste `https://<your-worker>.<your-subdomain>.workers.dev/alexa`. Choose the SSL option for a subdomain with a wildcard certificate. Save.
+11. In the bots skill console, Endpoint, HTTPS, paste `https://<your-worker>.<your-subdomain>.workers.dev/alexa`. Choose the SSL option for a subdomain with a wildcard certificate. Save.
 12. On the Test tab, set Development. Type "dile a Chief qué hay para hoy". You should hear "Listo, Chief ya está en eso."
 
 Before you try it: the skill language must match the Echo language, and the Echo must be on the same Amazon account. Otherwise Alexa will not find the skill.
 
 Then, on the Echo: "Alexa, dile a Chief qué hay para hoy."
+
+## Groki quick start
+
+Do this after the quick start above. If you will only use Groki, first run `npm ci` and `npx wrangler login`, and you do not need the bots skill. You need `ROBOT_BRIDGE_URL`. The Groki package in this repository only includes the `es-ES` model. This skill's language must match the Echo language.
+
+1. Create another skill: Create Skill, Custom, Provision your own.
+2. Paste the model from `skill-package-groki/interactionModels/custom/es-ES.json`. The invocation name is `mi groki`.
+3. Under Interfaces, turn on Audio Player.
+4. Save and click **Build Model**.
+5. Copy this skill's skill ID.
+6. Uncomment `ALEXA_GROKI_SKILL_ID` in `wrangler.toml` and put that ID there. It is not a secret. If it is missing in production, `/alexa-groki` rejects every request.
+7. If you have not stored `ROBOT_BRIDGE_URL` yet, store it now: `npx wrangler secret put ROBOT_BRIDGE_URL`. Without that URL, Groki cannot move or play audio.
+8. Deploy with `npm run deploy`. Wrangler prints `https://<your-worker>.<your-subdomain>.workers.dev`.
+9. In the Groki skill console, Endpoint, HTTPS, paste `https://<your-worker>.<your-subdomain>.workers.dev/alexa-groki`. Choose the SSL option for a subdomain with a wildcard certificate. Save.
+10. On the Test tab, set Development. Type "abre mi groki". You should hear "Groki aquí. ¿Qué necesitas?"
+
+Then, on the Echo: "Alexa, abre mi groki."
 
 ## How to ask for something
 
@@ -82,9 +99,106 @@ Chief and Linxis are always on the list. An extra bot joins when you set its web
 
 Secrets do not go in the repository.
 
+## Groki skill
+
+Say "Alexa, abre mi groki". Alexa says "Groki aquí. ¿Qué necesitas?" This skill accepts the name `groki`, `groky`, `groqui`, `grokibot`, or "el robot".
+
+If you ask for help, you hear how to ask for a song or a story, a control, bedtime, good morning, mission mode, or a game.
+
+If the phrase is not understood, you hear "No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego."
+
+This skill does not call any bot webhook. If you say a Chief request, Alexa does not send it to Chief.
+
+### Songs and stories
+
+With the skill open:
+
+1. Say "pon la canción…", "pon mi última canción", "pon la música", "pon música", or "pon una canción de Groki".
+2. The Echo asks the bridge for the audio and plays it. For a song, the service also asks Groki to dance.
+3. Say "pon un cuento" or "pon el cuento" if you want a story. A story does not ask for dance.
+
+Pause, stop, cancel, or resume with the usual Alexa controls. Resume does not ask for dance.
+
+If the bridge does not answer, you hear "No pude obtener el audio del puente." If the URL is not HTTPS or is not on the same website as the bridge, you hear "Esa URL de audio no es válida."
+
+### Controls, sleep, wake, and mission
+
+With the skill open:
+
+1. Say "dile a Groki que salude", "que Groki salude", "dile a Groki que baile", "que se siente", "dile a Groki que saque una foto", or "dile a Groki que ponga cara feliz".
+2. If Groki accepts the order, you hear a short acknowledgement, for example "¡Listo, Groki te saluda!"
+3. If you ask for a face the skill does not recognise, Alexa asks "¿Qué cara quieres que ponga Groki?" and does not move the robot.
+4. Say "hora de dormir" or "Groki a dormir". Alexa speaks softly: "Hora de dormir. Groki ya se va a descansar."
+5. Say "buenos días", "buenos días Groki", "despierta a Groki", or "rutina de despertar". You hear "¡Buenos días! Groki ya despertó."
+6. Say "modo misión" or "misión espía". You hear "Atención. Modo misión espía activado." and, in a low voice, "Groki entra en silencio."
+
+Faces it recognises, spoken in Spanish: neutral, feliz or contento, triste, enojado, sorprendido, pensando, guiño, cool, riendo, amor or cariñoso, llorando, confundido, vergüenza or avergonzado, sueño or dormido, seguro, rico, beso, relajado, susto or asustado, tonto or gracioso.
+
+Bare "buenos días", in this skill, wakes Groki. In the bots skill, "buenos días" still goes to Chief.
+
+If Groki is not connected, you hear "Groki no está conectado." If the bridge is not configured or fails, you hear "No pude hablar con Groki."
+
+### Turn-based games
+
+Games exist only in the Groki skill. Alexa keeps the session open. What you say next counts as the turn answer.
+
+To start, with the skill open:
+
+- "juguemos a Simón dice" or "Simón dice con Groki"
+- "juguemos trivia", "concurso de trivia", or "trivia con Groki"
+- "búsqueda del tesoro" or "juguemos a buscar el tesoro"
+
+"Para", "terminar", "ya no", or Alexa's stop control close the game. You hear "Juego terminado. Puntaje: …"
+
+If you ask for help during a game, Alexa repeats the rules and the game continues.
+
+If Groki is not connected or the bridge fails during a game, you hear the notice and the session stays open.
+
+#### Simon says
+
+1. Say "juguemos a Simón dice".
+2. You hear "Jugamos a Simón dice." and an order, for example "Simón dice: salta." Groki tries to do that order.
+3. Sometimes the order does not include "Simón dice". Sometimes Groki gets it wrong. Then you hear "Groki se equivocó y puso cara de vergüenza."
+4. Alexa asks "¿Seguimos?"
+5. Do the order only if it includes "Simón dice". Then say "sí", "seguimos", "sigue", "otra", or "dale" for another round. Each round you continue adds one point.
+6. Say "para" when you want to stop. You hear the score.
+
+The orders are: salta, siéntate, saluda, baila, estírate, gira, pon cara de susto, pon cara feliz, and pon cara de sueño.
+
+#### Trivia
+
+1. Say "juguemos trivia".
+2. You hear "Concurso de trivia." and the first question.
+3. Answer out loud. Alexa says "¡Bien!" or "Casi. Esa no era." and moves to the next question.
+4. There are five questions: animals, countries, general history, and science. At the end you hear "Fin de la trivia. Puntaje: … de 5."
+
+The questions, in this order:
+
+1. ¿Qué animal dice miau?
+2. ¿Cuál es la capital de Perú?
+3. ¿Quién fue el primer hombre en la Luna?
+4. ¿Qué planeta está más cerca del Sol?
+5. ¿Cuántas patas tiene una araña?
+
+The skill accepts capitals, accents, and some variants, for example "el gato" or "armstrong". It does not use a bot to mark answers.
+
+#### Treasure hunt
+
+1. Say "búsqueda del tesoro".
+2. You hear the first clue: "muéstrale a Groki algo azul".
+3. Bring what the clue asks for and say "listo".
+4. If Groki recognises it, you hear "¡Lo encontraste!" and the next clue.
+5. If not, you hear "Casi. Prueba otra vez." and the same clue.
+6. If Groki could not see well, you hear "Groki no pudo ver bien." and the same clue.
+7. There are three clues: something blue, a toy, and something red. At the end you hear "Fin del tesoro. Puntaje: … de 3."
+
+If you say something other than "listo", Alexa repeats "Cuando lo tengas, di listo." and the clue.
+
+Pending: this repository does not include the robot bridge. Songs, controls, and games work only if that service answers at `ROBOT_BRIDGE_URL`.
+
 ## Robot audio
 
-Say "Alexa, pide a Chief que ponga la música del robot". With the skill already open, you can also say "pon un cuento" or "pon la música". The Echo asks the robot bridge, the service that hands it the audio, for the audio URL and plays it. You should hear that audio on the Echo.
+Say "Alexa, pide a Chief que ponga la música del robot". With the bots skill already open, you can also say "pon un cuento" or "pon la música". The Echo asks the robot bridge, the service that hands it the audio, for the audio URL and plays it. You should hear that audio on the Echo. In the bots skill, asking for music does not ask Groki to dance.
 
 Pause, stop, cancel, or resume with the usual Alexa controls.
 
@@ -114,12 +228,12 @@ npm run curl:fixtures
 
 `MOCK_COS=1` skips the real send to the bot. `DEV_SKIP_VERIFY=1` lets unsigned sample requests through, locally only. Do not turn it on in production: the service will not start.
 
-Cloudflare preview: `cp .dev.vars.example .dev.vars` and `npm run dev:worker`.
+Cloudflare preview: `cp .dev.vars.example .dev.vars` and `npm run dev:worker`. If you test Groki in that preview, also put `ALEXA_GROKI_SKILL_ID` and `ROBOT_BRIDGE_URL` in `.dev.vars`.
 
 ## Security
 
 - Every request checks Amazon's signature and timestamp. If that fails, the request is rejected.
-- The skill ID must match `SKILL_APPLICATION_ID`.
+- The skill ID for `/alexa` must match `SKILL_APPLICATION_ID`. The skill ID for `/alexa-groki` must match `ALEXA_GROKI_SKILL_ID`.
 - URLs and keys live in Wrangler secrets, never in git.
 - Audio is accepted only when it is HTTPS and on the same website as `ROBOT_BRIDGE_URL`.
 
@@ -129,6 +243,8 @@ Cloudflare preview: `cp .dev.vars.example .dev.vars` and `npm run dev:worker`.
 - It does not replace the "Alexa" wake word.
 - It does not publish the skill to the store. It is meant as a private skill in Development.
 - It does not implement the Bluetooth fallback with a phone.
+- The Groki skill does not wake bots or send requests to Chief or Linxis.
+- It does not include the robot bridge.
 
 ## License
 

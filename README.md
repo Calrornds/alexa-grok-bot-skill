@@ -1,8 +1,8 @@
-# Skill de Alexa para Chief
+# Skills de Alexa para Chief y Groki
 
 Habla con tus bots desde un Amazon Echo. Di «Alexa, dile a Chief qué hay para hoy». Alexa responde «Listo, Chief ya está en eso.» El detalle llega después al chat del bot.
 
-Esta skill es para ti si instalas o usas el servicio en Cloudflare y un Echo. El mismo Worker sirve dos skills. La skill de bots usa la invocación **Chief** y el endpoint `/alexa`. Por defecto el pedido va a Chief. Linxis se alcanza con el prefijo hablado `que Linxis:` o `que Lingxis:`. La skill de Groki usa la invocación **mi groki** y el endpoint `/alexa-groki`. Esa skill habla solo con el puente de Groki: canciones con baile, controles, dormir, despertar y misión. No despierta bots.
+Esta guía es para ti si instalas o usas el servicio en Cloudflare y un Echo. El mismo servicio atiende dos skills privadas. La skill de bots usa la invocación **Chief** y la ruta `/alexa`. Por defecto el pedido va a Chief. Linxis se alcanza con el prefijo hablado `que Linxis:` o `que Lingxis:`. La skill de Groki usa la invocación **mi groki** y la ruta `/alexa-groki`. Esa skill habla solo con el puente de Groki: canciones con baile, controles, dormir, despertar, misión y juegos por turnos. No despierta bots.
 
 Versión en inglés: [README.en.md](./README.en.md).
 
@@ -21,7 +21,7 @@ Cualquier persona cerca del Echo puede hablarle. Alexa no comprueba quién habl�
 
 ## Inicio rápido
 
-Necesitas Node 22 o superior, una cuenta de Cloudflare, una cuenta de desarrollador de Amazon, y la URL y la clave del webhook de Chief. Si vas a usar Linxis, música del robot o Voice Monkey, ten también esos datos.
+Necesitas Node 22 o superior, una cuenta de Cloudflare, una cuenta de desarrollador de Amazon, y la URL y la clave del webhook de Chief. Si vas a usar Linxis, música del robot o Voice Monkey, ten también esos datos. Si vas a usar Groki, ten la URL del puente del robot.
 
 1. Crea la skill en la [consola de desarrollador de Alexa](https://developer.amazon.com/alexa/console/ask): Create Skill, Custom, Provision your own.
 2. Pega el modelo de `skill-package/interactionModels/custom/es-ES.json`. El nombre de invocación es `chief`.
@@ -29,7 +29,7 @@ Necesitas Node 22 o superior, una cuenta de Cloudflare, una cuenta de desarrolla
 4. En Interfaces, activa Audio Player, la reproducción de audio de Alexa.
 5. Guarda y pulsa **Build Model**.
 6. Copia el skill ID (`amzn1.ask.skill.…`).
-7. Pon ese ID en `wrangler.toml`, en `[vars]`, clave `SKILL_APPLICATION_ID`. No es un secreto. Si falta, `/alexa` rechaza todas las peticiones. Para la skill de Groki, crea otra skill con invocación `mi groki`, pega `skill-package-groki/`, y pon su ID en `ALEXA_GROKI_SKILL_ID`. Si falta en producción, `/alexa-groki` rechaza todas las peticiones.
+7. Pon ese ID en `wrangler.toml`, en `[vars]`, clave `SKILL_APPLICATION_ID`. No es un secreto. Si falta, `/alexa` rechaza todas las peticiones.
 8. Instala, entra en Cloudflare y guarda los secretos:
 
    ```bash
@@ -45,12 +45,29 @@ Necesitas Node 22 o superior, una cuenta de Cloudflare, una cuenta de desarrolla
 
 9. Si vas a reproducir audio del robot, guarda también `ROBOT_BRIDGE_URL`. El token y las claves de Cloudflare Access son opcionales: `ROBOT_BRIDGE_TOKEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`.
 10. Publica con `npm run deploy`. Wrangler muestra `https://<tu-worker>.<tu-subdominio>.workers.dev`.
-11. En la consola de la skill de bots, Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa`. En la skill de Groki, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa-groki`. Elige la opción SSL de subdominio con certificado comodín. Guarda.
+11. En la consola de la skill de bots, Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa`. Elige la opción SSL de subdominio con certificado comodín. Guarda.
 12. En la pestaña Test, pon Development. Escribe «dile a Chief qué hay para hoy». Deberías oír «Listo, Chief ya está en eso.»
 
 Antes de probar: el idioma de la skill tiene que coincidir con el del Echo, y el Echo tiene que estar en la misma cuenta de Amazon. Si no, Alexa no encuentra la skill.
 
 Luego, en el Echo: «Alexa, dile a Chief qué hay para hoy.»
+
+## Inicio rápido de Groki
+
+Haz esto después del inicio rápido de arriba. Si solo vas a usar Groki, corre antes `npm ci` y `npx wrangler login`, y no necesitas la skill de bots. Necesitas `ROBOT_BRIDGE_URL`. El paquete de Groki en este repositorio solo trae el modelo `es-ES`. El idioma de esta skill tiene que coincidir con el del Echo.
+
+1. Crea otra skill: Create Skill, Custom, Provision your own.
+2. Pega el modelo de `skill-package-groki/interactionModels/custom/es-ES.json`. El nombre de invocación es `mi groki`.
+3. En Interfaces, activa Audio Player.
+4. Guarda y pulsa **Build Model**.
+5. Copia el skill ID de esta skill.
+6. Quita el comentario de `ALEXA_GROKI_SKILL_ID` en `wrangler.toml` y pon ese ID. No es un secreto. Si falta en producción, `/alexa-groki` rechaza todas las peticiones.
+7. Si aún no guardaste `ROBOT_BRIDGE_URL`, guárdalo ahora: `npx wrangler secret put ROBOT_BRIDGE_URL`. Sin esa URL, Groki no puede moverse ni reproducir audio.
+8. Publica con `npm run deploy`. Wrangler muestra `https://<tu-worker>.<tu-subdominio>.workers.dev`.
+9. En la consola de la skill de Groki, Endpoint, HTTPS, pega `https://<tu-worker>.<tu-subdominio>.workers.dev/alexa-groki`. Elige la opción SSL de subdominio con certificado comodín. Guarda.
+10. En la pestaña Test, pon Development. Escribe «abre mi groki». Deberías oír «Groki aquí. ¿Qué necesitas?»
+
+Luego, en el Echo: «Alexa, abre mi groki.»
 
 ## Cómo pedir algo
 
@@ -84,23 +101,104 @@ Los secretos no van al repositorio.
 
 ## Skill de Groki
 
-Di «Alexa, abre mi groki». Esta skill acepta el nombre `groki`, `groky`, `groqui`, `grokibot` o «el robot».
+Di «Alexa, abre mi groki». Alexa dice «Groki aquí. ¿Qué necesitas?» Esta skill acepta el nombre `groki`, `groky`, `groqui`, `grokibot` o «el robot».
 
-- Jukebox con baile: «pon la canción…», «pon mi última canción», «pon la música», «pon música» o «pon una canción de Groki». El servicio consulta `GET /alexa/canciones` en `ROBOT_BRIDGE_URL` y añade `bailar=1`. Un cuento no añade `bailar`.
-- Control: «dile a Groki que salude», «que Groki salude», «dile a Groki que baile», «que se siente», «dile a Groki que saque una foto», «dile a Groki que ponga cara feliz». Esas órdenes van a `POST /alexa/accion` en el origen de `ROBOT_BRIDGE_URL`.
-- Dormir: «hora de dormir» o «Groki a dormir». Alexa responde en SSML con voz suave.
-- Despertar: «buenos días», «buenos días Groki», «despierta a Groki» o «rutina de despertar».
-- Misión: «modo misión» o «misión espía». Alexa responde en SSML.
-- Juegos, con la sesión abierta: «juguemos a Simón dice» o «Simón dice con Groki»; «juguemos trivia», «concurso de trivia» o «trivia con Groki»; «búsqueda del tesoro» o «juguemos a buscar el tesoro». El estado vive en la sesión. «Para», «terminar», «ya no» o parar cierran el juego con el puntaje.
-- Simón dice manda `POST /alexa/juego` con `juego:"simon"`. A veces la orden no trae «Simón dice» y Groki puede equivocarse.
-- Trivia: cinco preguntas de animales, países, historia general y ciencia. Alexa evalúa la respuesta sin bots y manda `resultado` `acierto` o `fallo`.
-- Tesoro: tres pistas. Cuando dices «listo», la skill manda `POST /alexa/tesoro` con la pista.
+Si pides ayuda, oyes cómo pedir una canción o un cuento, un control, hora de dormir, buenos días, modo misión, o un juego.
 
-Si Groki no está conectado, oyes «Groki no está conectado.» Si el puente no está configurado o falla, oyes «No pude hablar con Groki.» Esta skill nunca llama al webhook de un bot.
+Si la frase no se entiende, oyes «No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego.»
+
+Esta skill no llama al webhook de ningún bot. Si dices un pedido de Chief, Alexa no lo envía a Chief.
+
+### Canciones y cuentos
+
+Con la skill abierta:
+
+1. Di «pon la canción…», «pon mi última canción», «pon la música», «pon música» o «pon una canción de Groki».
+2. El Echo pide el audio al puente y lo reproduce. En una canción, el servicio pide también que Groki baile.
+3. Di «pon un cuento» o «pon el cuento» si quieres un cuento. El cuento no pide baile.
+
+Pausa, para, cancela o reanuda con los controles normales de Alexa. Reanudar no pide baile.
+
+Si el puente no responde, oyes «No pude obtener el audio del puente.» Si la URL no es HTTPS o no está en el mismo sitio web que el puente, oyes «Esa URL de audio no es válida.»
+
+### Controles, dormir, despertar y misión
+
+Con la skill abierta:
+
+1. Di «dile a Groki que salude», «que Groki salude», «dile a Groki que baile», «que se siente», «dile a Groki que saque una foto» o «dile a Groki que ponga cara feliz».
+2. Si Groki acepta la orden, oyes un acuse corto, por ejemplo «¡Listo, Groki te saluda!»
+3. Si pides una cara que la skill no reconoce, Alexa pregunta «¿Qué cara quieres que ponga Groki?» y no mueve al robot.
+4. Di «hora de dormir» o «Groki a dormir». Alexa habla en voz suave: «Hora de dormir. Groki ya se va a descansar.»
+5. Di «buenos días», «buenos días Groki», «despierta a Groki» o «rutina de despertar». Oyes «¡Buenos días! Groki ya despertó.»
+6. Di «modo misión» o «misión espía». Oyes «Atención. Modo misión espía activado.» y, en voz baja, «Groki entra en silencio.»
+
+Las caras que reconoce, dichas en español: neutral, feliz o contento, triste, enojado, sorprendido, pensando, guiño, cool, riendo, amor o cariñoso, llorando, confundido, vergüenza o avergonzado, sueño o dormido, seguro, rico, beso, relajado, susto o asustado, tonto o gracioso.
+
+«Buenos días» a secas, en esta skill, despierta a Groki. En la skill de bots, «buenos días» sigue yendo a Chief.
+
+Si Groki no está conectado, oyes «Groki no está conectado.» Si el puente no está configurado o falla, oyes «No pude hablar con Groki.»
+
+### Juegos por turnos
+
+Los juegos solo existen en la skill de Groki. Alexa deja la sesión abierta. Lo que digas después cuenta como respuesta del turno.
+
+Para empezar, con la skill abierta:
+
+- «juguemos a Simón dice» o «Simón dice con Groki»
+- «juguemos trivia», «concurso de trivia» o «trivia con Groki»
+- «búsqueda del tesoro» o «juguemos a buscar el tesoro»
+
+«Para», «terminar», «ya no» o el control de parar de Alexa cierran el juego. Oyes «Juego terminado. Puntaje: …»
+
+Si pides ayuda durante un juego, Alexa repite las reglas y el juego sigue.
+
+Si Groki no está conectado o el puente falla durante un juego, oyes el aviso y la sesión sigue abierta.
+
+#### Simón dice
+
+1. Di «juguemos a Simón dice».
+2. Oyes «Jugamos a Simón dice.» y una orden, por ejemplo «Simón dice: salta.» Groki intenta hacer esa orden.
+3. A veces la orden no trae «Simón dice». A veces Groki se equivoca. Entonces oyes «Groki se equivocó y puso cara de vergüenza.»
+4. Alexa pregunta «¿Seguimos?»
+5. Haz la orden solo si trae «Simón dice». Luego di «sí», «seguimos», «sigue», «otra» o «dale» para otra ronda. Cada ronda que sigues suma un punto.
+6. Di «para» cuando quieras terminar. Oyes el puntaje.
+
+Las órdenes son: salta, siéntate, saluda, baila, estírate, gira, pon cara de susto, pon cara feliz y pon cara de sueño.
+
+#### Trivia
+
+1. Di «juguemos trivia».
+2. Oyes «Concurso de trivia.» y la primera pregunta.
+3. Responde en voz alta. Alexa dice «¡Bien!» o «Casi. Esa no era.» y pasa a la siguiente.
+4. Son cinco preguntas: animales, países, historia general y ciencia. Al terminar oyes «Fin de la trivia. Puntaje: … de 5.»
+
+Las preguntas, en este orden:
+
+1. ¿Qué animal dice miau?
+2. ¿Cuál es la capital de Perú?
+3. ¿Quién fue el primer hombre en la Luna?
+4. ¿Qué planeta está más cerca del Sol?
+5. ¿Cuántas patas tiene una araña?
+
+La skill acepta mayúsculas, tildes y algunas variantes, por ejemplo «el gato» o «armstrong». No usa un bot para corregir.
+
+#### Búsqueda del tesoro
+
+1. Di «búsqueda del tesoro».
+2. Oyes la primera pista: «muéstrale a Groki algo azul».
+3. Trae lo que pide la pista y di «listo».
+4. Si Groki lo reconoce, oyes «¡Lo encontraste!» y la siguiente pista.
+5. Si no, oyes «Casi. Prueba otra vez.» y la misma pista.
+6. Si Groki no pudo ver bien, oyes «Groki no pudo ver bien.» y la misma pista.
+7. Son tres pistas: algo azul, un juguete y algo rojo. Al terminar oyes «Fin del tesoro. Puntaje: … de 3.»
+
+Si dices otra cosa en vez de «listo», Alexa repite «Cuando lo tengas, di listo.» y la pista.
+
+Pendiente: este repositorio no incluye el puente del robot. Canciones, controles y juegos solo funcionan si ese servicio responde en `ROBOT_BRIDGE_URL`.
 
 ## Audio del robot
 
-Di «Alexa, pide a Chief que ponga la música del robot». Con la skill abierta, también puedes decir «pon un cuento» o «pon la música». El Echo pide la URL de audio al puente del robot, el servicio que le entrega el audio, y la reproduce. Deberías oír ese audio en el Echo.
+Di «Alexa, pide a Chief que ponga la música del robot». Con la skill de bots abierta, también puedes decir «pon un cuento» o «pon la música». El Echo pide la URL de audio al puente del robot, el servicio que le entrega el audio, y la reproduce. Deberías oír ese audio en el Echo. En la skill de bots, pedir música no pide baile a Groki.
 
 Pausa, para, cancela o reanuda con los controles normales de Alexa.
 
@@ -130,7 +228,7 @@ npm run curl:fixtures
 
 `MOCK_COS=1` evita el envío real al bot. `DEV_SKIP_VERIFY=1` deja pasar peticiones de ejemplo sin firma, solo en local. No lo actives en producción: el servicio no arranca.
 
-Vista previa en Cloudflare: `cp .dev.vars.example .dev.vars` y `npm run dev:worker`.
+Vista previa en Cloudflare: `cp .dev.vars.example .dev.vars` y `npm run dev:worker`. Si pruebas Groki en esa vista previa, pon también `ALEXA_GROKI_SKILL_ID` y `ROBOT_BRIDGE_URL` en `.dev.vars`.
 
 ## Seguridad
 
@@ -145,6 +243,8 @@ Vista previa en Cloudflare: `cp .dev.vars.example .dev.vars` y `npm run dev:work
 - No sustituye la palabra «Alexa».
 - No publica la skill en la tienda. Está pensada como skill privada en Development.
 - No implementa el respaldo por Bluetooth de un celular.
+- La skill de Groki no despierta bots ni envía pedidos a Chief o Linxis.
+- No incluye el puente del robot.
 
 ## Licencia
 

@@ -1,8 +1,8 @@
-# MVP design: Alexa and Chief, with Linxis
+# MVP design: Alexa and Chief, with Linxis and Groki
 
-Updated design. Carlos, 2026-12-22, Lima.
+Updated design. Carlos, 2026-12-27, Lima.
 
-Fork of [debs-obrien/alexa-grok-bot-skill](https://github.com/debs-obrien/alexa-grok-bot-skill). This document describes the Cloudflare service and the private skill, as you install and use them.
+Fork of [debs-obrien/alexa-grok-bot-skill](https://github.com/debs-obrien/alexa-grok-bot-skill). This document describes the Cloudflare service and the private skills, as you install and use them.
 
 Spanish twin: [DISENO-MVP.md](./DISENO-MVP.md). Quick start: [README.en.md](../README.en.md). Spoken examples stay in Spanish because that is what you say to Alexa.
 
@@ -14,6 +14,8 @@ Spanish twin: [DISENO-MVP.md](./DISENO-MVP.md). Quick start: [README.en.md](../R
 - [Routing](#routing)
 - [What you hear](#what-you-hear)
 - [Voice Monkey](#voice-monkey)
+- [Groki skill](#groki-skill)
+- [Groki games](#groki-games)
 - [Music station, Plan A](#music-station-plan-a)
 - [Audio controls](#audio-controls)
 - [Music station, Plan B](#music-station-plan-b-fallback-outside-this-code)
@@ -23,18 +25,21 @@ Spanish twin: [DISENO-MVP.md](./DISENO-MVP.md). Quick start: [README.en.md](../R
 
 ## Pieces
 
-- Alexa skill in **Development**. Invocation name: **Chief** (`chief` in the model).
-- Package languages: `es-ES`, `en-US`, and `en-GB`. Even if the Echo is in English, this skill speaks Spanish.
-- Audio Player turned on in the skill, so the Echo can play audio.
+- Two Alexa skills in **Development**, served by the same service. The bots skill uses the invocation name **Chief** (`chief`) and `POST /alexa`. The Groki skill uses the invocation name **mi groki** and `POST /alexa-groki`, with package `skill-package-groki/`.
+- Bots package languages: `es-ES`, `en-US`, and `en-GB`. The Groki package in this repository only includes `es-ES`. In the bots skill, even if the Echo is in English, the phrases come out in Spanish.
+- Audio Player turned on in each skill, so the Echo can play audio.
 - This Cloudflare service.
 - Routines with a webhook, the address where the bot receives the notice, on Chief and, if you configure it, on Linxis. Other bots join when you set their webhook URL.
-- Immediate spoken acknowledgement. Voice Monkey may speak that acknowledgement when its three variables are set. Detail stays in chat.
+- Robot bridge at `ROBOT_BRIDGE_URL`, if you will use music, Groki, or the games.
+- Immediate spoken acknowledgement in the bots skill. Voice Monkey may speak that acknowledgement when its three variables are set. Detail stays in chat.
 
 ## Launch phrases (Amazon)
 
 `abre`, `lanza`, `empieza`, `pregunta a`, `dile a`, `pídele a` + Chief.
 
-Do not use «despierta»: Amazon does not offer it as a launch phrase.
+For Groki, the same Amazon phrases + mi groki. Example: «Alexa, abre mi groki».
+
+Do not use «despierta»: Amazon does not offer it as a launch phrase. In the Groki skill, «despierta a Groki» is said with the skill already open.
 
 ## Examples
 
@@ -42,6 +47,8 @@ Do not use «despierta»: Amazon does not offer it as a launch phrase.
 - «Alexa, pregunta a Chief que Linxis: qué hay listo para revisar»: Linxis
 - «Alexa, pregunta a Chief que Lingxis: qué hay listo para revisar»: Linxis
 - «Alexa, pide a Chief que ponga la música del robot»: music station
+- «Alexa, abre mi groki»: Groki skill
+- With the Groki skill open, «pon la música»: song with dance
 
 ## Routing
 
@@ -86,11 +93,61 @@ The request the bot receives carries `mode: "read-only"`. The bot has to look th
 
 If the request mentions health, medicine, money, bank, family, or human resources, Alexa still speaks the acknowledgement. The Voice Monkey notice is not sent. The rule not to read the detail aloud is in the text the bot receives.
 
+«Buenos días» in the bots skill still goes to Chief.
+
 ## Voice Monkey
 
 Voice Monkey is optional. All three variables are required: `VOICE_MONKEY_URL`, `VOICE_MONKEY_TOKEN`, and `VOICE_MONKEY_DEVICE`.
 
 After a successful acknowledgement, the service asks Voice Monkey to speak that same acknowledgement and does not wait for the reply, so Alexa stays under the roughly 8 second limit.
+
+## Groki skill
+
+Goal: talk to Groki from the Echo, without going through a bot.
+
+`POST /alexa-groki` checks Alexa's signature and compares the skill ID with `ALEXA_GROKI_SKILL_ID`. If that variable is missing in production, it rejects everything. A bots-skill request is not accepted on `/alexa-groki`, and a Groki request is not accepted on `/alexa`, when both IDs are set and different.
+
+The Groki skill does not call any bot webhook. The spoken name can be `groki`, `groky`, `groqui`, `grokibot`, or «el robot».
+
+If you open the skill with no request, Alexa says «Groki aquí. ¿Qué necesitas?»
+
+Help: `Pide una canción o un cuento, un control de Groki, hora de dormir, buenos días, modo misión, o un juego: Simón dice, trivia o búsqueda del tesoro.`
+
+If it is not understood: `No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego.`
+
+Songs: song phrases look up `ROBOT_BRIDGE_URL`, which must point at `GET /alexa/canciones`, with `q` and `bailar=1`. A story looks up the same URL without `bailar`. Resume also does not add `bailar`. The HTTPS and same-website rules do not change. If audio fails, you hear «No pude obtener el audio del puente.» or «Esa URL de audio no es válida.»
+
+Control, sleep, wake, and mission use `POST /alexa/accion` on the same website as `ROBOT_BRIDGE_URL`, with `saludar`, `bailar`, `sentarse`, `foto`, `cara`, `dormir`, `despertar`, or `mision`. Sleep answers in a soft voice. Mission says «Atención. Modo misión espía activado.» and, in a low voice, «Groki entra en silencio.»
+
+Bare «buenos días» in this skill wakes Groki.
+
+If Groki is not connected, you hear «Groki no está conectado.» If the bridge is not configured or fails, you hear «No pude hablar con Groki.»
+
+If you ask for a face the skill does not recognise, Alexa asks «¿Qué cara quieres que ponga Groki?»
+
+## Groki games
+
+Goal: play turn by turn with Groki, with the session open.
+
+Games live only on `/alexa-groki`. When a game starts, Alexa keeps the session open and stores the game, the turn, the score, and the clue. What you say on the next turn is the answer. Simon says and trivia use `POST /alexa/juego`. Treasure uses `POST /alexa/tesoro` when you say «listo».
+
+Start:
+
+- «juguemos a Simón dice» or «Simón dice con Groki»
+- «juguemos trivia», «concurso de trivia», or «trivia con Groki»
+- «búsqueda del tesoro» or «juguemos a buscar el tesoro»
+
+«Para», «terminar», «ya no», or stop close the game with «Juego terminado. Puntaje: …»
+
+Asking for help during a game repeats the rules and keeps the session open.
+
+Simon says: Alexa dictates one of nine orders. Sometimes the order does not include «Simón dice». Do the order only if it includes that phrase. Sometimes Groki gets it wrong and Alexa says «Groki se equivocó y puso cara de vergüenza.» Then it asks «¿Seguimos?» To continue: «sí», «seguimos», «sigue», «otra», or «dale». Each round you continue adds one point.
+
+Trivia: five fixed questions about animals, countries, general history, and science. Alexa marks the answer without bots. It accepts capitals, accents, and some variants. At the end it says the score out of 5.
+
+Treasure: three clues, in this order: something blue, a toy, something red. When you say «listo», the bridge looks and answers whether it found it, whether it did not, or whether it could not see well. Alexa does not read an extra detail from the bridge aloud.
+
+If the bridge fails during a game, you hear the notice and the session stays open. A game in the bots skill does not start: that request goes to Chief.
 
 ## Music station, Plan A
 
@@ -108,9 +165,13 @@ Only an HTTPS `url` on the same website as `ROBOT_BRIDGE_URL` is accepted. Any o
 
 If the URL is valid, Alexa receives the play order, replaces whatever was playing, starts at millisecond 0, and stores that same URL as the track mark. The bridge's optional `token` is not used for playback.
 
+In the bots skill, asking for music does not add `bailar`. Groki's dance goes with songs in the Groki skill.
+
 ## Audio controls
 
 Pause, stop, and cancel stop playback. Alexa says nothing.
+
+In the Groki skill, if a game is open, stop closes the game with the score.
 
 Resume uses the mark and the point where the audio was, if that mark is still an HTTPS URL on the same website as the bridge. If not, it asks the bridge for the URL again and resumes at that same point. If that also fails, Alexa says «No hay audio para reanudar.»
 
@@ -124,7 +185,7 @@ An old phone at home receives bridge audio over the internet and passes it to th
 
 1. Create the Chief webhooks and, if you will use them, Linxis and any other bot.
 2. Store the service secrets and put `SKILL_APPLICATION_ID` in `wrangler.toml`.
-3. Paste the interaction model, including `es-ES`, and turn on Audio Player.
+3. Paste the bots interaction model, including `es-ES`, and turn on Audio Player.
 4. Publish the service on Cloudflare and, in the Alexa console, under Endpoint, HTTPS, paste `https://<your-worker>.<your-subdomain>.workers.dev/alexa`.
 5. On the Test tab, type «dile a Chief qué hay para hoy».
    You should hear: «Listo, Chief ya está en eso.»
@@ -132,6 +193,14 @@ An old phone at home receives bridge audio over the internet and passes it to th
    You should hear: «Listo, Linxis ya está en eso.»
 7. If you configured the bridge, say «Alexa, pide a Chief que ponga la música del robot».
    You should hear the audio on the Echo. Pause and resume to check the controls.
+8. If you will use Groki, create the second skill, paste `skill-package-groki/`, turn on Audio Player, and put `ALEXA_GROKI_SKILL_ID` in `wrangler.toml`. Store `ROBOT_BRIDGE_URL` if it is not set yet.
+9. Publish again and, in the Groki skill, paste `https://<your-worker>.<your-subdomain>.workers.dev/alexa-groki`.
+10. On the Groki Test tab, type «abre mi groki».
+    You should hear: «Groki aquí. ¿Qué necesitas?»
+11. With the Groki skill open, say «dile a Groki que salude».
+    You should hear: «¡Listo, Groki te saluda!»
+12. Say «juguemos trivia».
+    You should hear: «Concurso de trivia.» and the first question. Say «para» to close. You should hear the score.
 
 ## Out of the MVP
 
@@ -140,7 +209,12 @@ An old phone at home receives bridge audio over the internet and passes it to th
 - YouTube Music.
 - Sending, buying, or deleting by voice.
 - Plan B code.
+- The Groki skill talking to Chief or other bots.
 
 ## Pending
 
-This repository does not include the robot bridge. Playback on the Echo works only if that service answers at `ROBOT_BRIDGE_URL` with an HTTPS URL on the same website.
+This repository does not include the robot bridge. Playback on the Echo works only if that service answers at `ROBOT_BRIDGE_URL` (`GET /alexa/canciones`) with an HTTPS URL on the same website.
+
+Groki controls, routines, and games work only if that same bridge handles `POST /alexa/accion`, `POST /alexa/juego`, and `POST /alexa/tesoro`.
+
+The Groki package in this repository only includes the `es-ES` model.

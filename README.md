@@ -115,11 +115,12 @@ Con la skill abierta:
 
 1. Di «pon la canción…», «pon mi última canción», «pon la música», «pon música» o «pon una canción de Groki».
 2. El Echo pide el audio al puente y lo reproduce. En una canción, el servicio pide también que Groki baile.
-3. Di «pon un cuento» o «pon el cuento» si quieres un cuento. El cuento no pide baile.
+3. Di «pon un cuento» o «pon el cuento» si quieres un cuento. El cuento no pide baile. Ese pedido sigue pidiendo el audio al puente.
+4. Si pides un cuento de Nemo, de Los Thitos, de Phoebe, uno cortito o uno de princesas, Alexa lee el respaldo escrito con `POST /alexa/cuento`. Dice la primera parte y la pregunta de pausa, deja el micrófono abierto, y después de tu respuesta o del silencio sigue el cuento. «Pon un cuento» sin esas marcas sigue el audio.
 
 Pausa, para, cancela o reanuda con los controles normales de Alexa. Reanudar no pide baile.
 
-Si el puente no responde, oyes «No pude obtener el audio del puente.» Si la URL no es HTTPS o no está en el mismo sitio web que el puente, oyes «Esa URL de audio no es válida.»
+Si el puente no responde al audio, oyes «No pude obtener el audio del puente.» Si la URL no es HTTPS o no está en el mismo sitio web que el puente, oyes «Esa URL de audio no es válida.» Si no se puede leer el cuento escrito, oyes «No pude leer el cuento.»
 
 ### Controles, dormir, despertar y misión
 

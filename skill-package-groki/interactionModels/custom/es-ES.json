@@ -25,7 +25,13 @@
             "pon un cuento",
             "pon el cuento",
             "pon un cuento {query}",
-            "reproduce un cuento"
+            "reproduce un cuento",
+            "cuéntame un cuento {query}",
+            "cuéntame un cuento de {query}",
+            "un cuento {query}",
+            "un cuento de {query}",
+            "léeme un cuento {query}",
+            "léeme un cuento de {query}"
           ]
         },
         {

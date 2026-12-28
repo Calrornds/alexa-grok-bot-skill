@@ -412,6 +412,9 @@ describe("Groki jukebox", () => {
         const called = new URL(String(spy.mock.calls[0]![0]));
         expect(called.searchParams.get("bailar")).toBeNull();
         expect(webhookCalls(spy)).toHaveLength(0);
+        expect(
+          spy.mock.calls.some((call) => String(call[0]).includes("/alexa/cuento")),
+        ).toBe(false);
       },
     );
   });

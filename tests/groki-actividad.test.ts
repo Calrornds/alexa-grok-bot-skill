@@ -43,6 +43,9 @@ function grokiEnvelope(options: {
   SearchQuery?: string;
   perfil?: string;
   respuesta?: string;
+  cara?: string;
+  aviso?: string;
+  pedido?: string;
   attributes?: Record<string, unknown>;
 }) {
   const slots: Record<string, { name: string; value?: string }> = {};
@@ -57,6 +60,15 @@ function grokiEnvelope(options: {
   }
   if (options.respuesta !== undefined) {
     slots.respuesta = { name: "respuesta", value: options.respuesta };
+  }
+  if (options.cara !== undefined) {
+    slots.cara = { name: "cara", value: options.cara };
+  }
+  if (options.aviso !== undefined) {
+    slots.aviso = { name: "aviso", value: options.aviso };
+  }
+  if (options.pedido !== undefined) {
+    slots.pedido = { name: "pedido", value: options.pedido };
   }
   return {
     version: "1.0",
@@ -591,6 +603,62 @@ describe("Groki POST /alexa/actividad", () => {
         expect(turn.json.sessionAttributes?.juego).toBe("trivia");
         expect(speechText(turn.json)).toMatch(/capital de Perú/);
         expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
+  it("an open-session side prompt keeps the activity wait so the next answer still posts", async () => {
+    await withFetch(
+      async () =>
+        new Response(
+          JSON.stringify(
+            abierta({ decir: "Pregunta uno.", espera_respuesta: true, turno: "perfil-a" }),
+          ),
+          { status: 200 },
+        ),
+      async (spy) => {
+        const opened = await postGroki(
+          grokiEnvelope({ intentName: "GrokiActividadIntent" }),
+        );
+        expect(opened.json.sessionAttributes).toEqual({
+          grokiActividadEspera: "respuesta",
+        });
+
+        const face = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiCaraIntent",
+            cara: "de pirata",
+            attributes: opened.json.sessionAttributes,
+          }),
+        );
+        expect(face.json.sessionAttributes).toEqual({
+          grokiActividadEspera: "respuesta",
+        });
+
+        const aviso = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiAvisoIntent",
+            attributes: opened.json.sessionAttributes,
+          }),
+        );
+        expect(aviso.json.sessionAttributes).toEqual({
+          grokiActividadEspera: "respuesta",
+        });
+
+        const answered = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiActividadResponderIntent",
+            respuesta: "lima",
+            attributes: face.json.sessionAttributes,
+          }),
+        );
+        expect(speechText(answered.json)).toBe(
+          `Pregunta uno. ${ASK_RESPUESTA}`,
+        );
+        const bodies = actividadCalls(spy).map((call) =>
+          JSON.parse(String((call[1] as RequestInit).body)),
+        );
+        expect(bodies).toContainEqual({ accion: "responder", texto: "lima" });
       },
     );
   });

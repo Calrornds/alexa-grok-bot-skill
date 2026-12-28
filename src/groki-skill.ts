@@ -488,7 +488,33 @@ async function dispatchCommand(
   }
 }
 
+function keepActividadSession(
+  result: SkillEnvelope,
+  envelope: GrokiAlexaEnvelope,
+): SkillEnvelope {
+  const espera = readGrokiActividadEspera(envelope.session?.attributes);
+  if (!espera) return result;
+  if (result.response.shouldEndSession) return result;
+  if (result.sessionAttributes?.juego) return result;
+  if (result.sessionAttributes?.grokiActividadEspera) return result;
+  result.sessionAttributes = {
+    ...result.sessionAttributes,
+    grokiActividadEspera: espera,
+  };
+  return result;
+}
+
 export async function handleGrokiAlexaEnvelope(
+  config: AppConfig,
+  envelope: GrokiAlexaEnvelope,
+): Promise<SkillEnvelope> {
+  return keepActividadSession(
+    await dispatchGrokiAlexaEnvelope(config, envelope),
+    envelope,
+  );
+}
+
+async function dispatchGrokiAlexaEnvelope(
   config: AppConfig,
   envelope: GrokiAlexaEnvelope,
 ): Promise<SkillEnvelope> {

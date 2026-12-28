@@ -9,7 +9,10 @@ import {
 import {
   fetchGrokiCanciones,
   postGrokiAccion,
+  postGrokiActividad,
   postGrokiPedido,
+  type GrokiActividadRequest,
+  type GrokiActividadResult,
   type GrokiPedidoTipo,
 } from "./robot-groki.js";
 import {
@@ -97,9 +100,18 @@ export const GROKI_SPEECH = {
   pedidoTooLong: "Eso es muy largo para mandarlo a Groki.",
   repeatAviso: "Repite el aviso.",
   repeatPedido: "Repite el pedido.",
+  repeatPerfil: "Repite el nombre.",
+  repeatRespuesta: "Repite la respuesta.",
+  askRespuesta: "Di respondo y luego tu respuesta.",
+  askNombre: "Di soy y luego tu nombre.",
+  needOpenActividad: "Primero hay que abrir la actividad.",
 } as const;
 
 const GROKI_PEDIDO_TEXTO_MAX = 240;
+const GROKI_ACTIVIDAD_PERFIL_MAX = 30;
+const GROKI_ACTIVIDAD_TEXTO_MAX = 240;
+
+type GrokiActividadEspera = "respuesta" | "nombre";
 
 function grokiSpeech(
   text: string,
@@ -280,6 +292,98 @@ function namedSlot(
   return slots?.[name]?.value?.trim() ?? "";
 }
 
+function readGrokiActividadEspera(
+  attributes: Record<string, unknown> | undefined,
+): GrokiActividadEspera | undefined {
+  const value = attributes?.grokiActividadEspera;
+  if (value === "respuesta" || value === "nombre") return value;
+  return undefined;
+}
+
+function actividadAsk(espera: GrokiActividadEspera): string {
+  switch (espera) {
+    case "respuesta":
+      return GROKI_SPEECH.askRespuesta;
+    case "nombre":
+      return GROKI_SPEECH.askNombre;
+    default: {
+      const exhaustive: never = espera;
+      return exhaustive;
+    }
+  }
+}
+
+function keepActividad(
+  speech: string,
+  espera: GrokiActividadEspera,
+): SkillEnvelope {
+  const prompt = actividadAsk(espera);
+  const envelope = grokiSpeech(speech, { endSession: false, reprompt: prompt });
+  envelope.sessionAttributes = { grokiActividadEspera: espera };
+  return envelope;
+}
+
+function speakActividad(result: GrokiActividadResult): SkillEnvelope {
+  if (result.ok) {
+    switch (result.estado) {
+      case "abierta":
+        if (result.espera_respuesta) {
+          return keepActividad(
+            `${result.decir} ${GROKI_SPEECH.askRespuesta}`,
+            "respuesta",
+          );
+        }
+        return grokiSpeech(result.decir, { endSession: true });
+      case "perfil_desconocido":
+        return keepActividad(
+          `${result.decir} ${GROKI_SPEECH.askNombre}`,
+          "nombre",
+        );
+      case "sin_actividad":
+      case "terminada":
+      case "bloqueada":
+        return grokiSpeech(result.decir, { endSession: true });
+      default: {
+        const exhaustive: never = result;
+        return exhaustive;
+      }
+    }
+  }
+  switch (result.reason) {
+    case "unavailable":
+      return grokiSpeech(GROKI_SPEECH.robotUnavailable, { endSession: true });
+    case "rate_limited":
+      return grokiSpeech(GROKI_SPEECH.pedidoRateLimited, { endSession: true });
+    case "unconfigured":
+    case "failed":
+      return grokiSpeech(GROKI_SPEECH.bridgeFailed, { endSession: true });
+    default: {
+      const exhaustive: never = result.reason;
+      return exhaustive;
+    }
+  }
+}
+
+async function runActividad(
+  config: AppConfig,
+  request: GrokiActividadRequest,
+): Promise<SkillEnvelope> {
+  const result = await postGrokiActividad(
+    config.robotBridge,
+    request,
+    config.cosWebhookTimeoutMs,
+  );
+  return speakActividad(result);
+}
+
+function repeatActividadField(
+  espera: GrokiActividadEspera | undefined,
+  repeat: string,
+): SkillEnvelope {
+  if (espera) return keepActividad(repeat, espera);
+  return grokiSpeech(repeat, { endSession: false, reprompt: repeat });
+}
+
 async function runPedidoLibre(
   config: AppConfig,
   tipo: GrokiPedidoTipo,
@@ -429,6 +533,8 @@ export async function handleGrokiAlexaEnvelope(
       return resumeGrokiPlayback(config, envelope);
     }
 
+    const actividadEspera = readGrokiActividadEspera(envelope.session?.attributes);
+
     if (intentName === "AMAZON.HelpIntent") {
       if (gameState) {
         const help = helpForGame(gameState.juego);
@@ -436,10 +542,17 @@ export async function handleGrokiAlexaEnvelope(
         kept.sessionAttributes = grokiJuegoAttributes(gameState);
         return kept;
       }
+      if (actividadEspera) {
+        return keepActividad(actividadAsk(actividadEspera), actividadEspera);
+      }
       return grokiSpeech(GROKI_SPEECH.help, {
         endSession: false,
         reprompt: GROKI_SPEECH.help,
       });
+    }
+
+    if (intentName === "AMAZON.FallbackIntent" && actividadEspera) {
+      return keepActividad(actividadAsk(actividadEspera), actividadEspera);
     }
 
     if (
@@ -470,6 +583,69 @@ export async function handleGrokiAlexaEnvelope(
         "pedido",
         namedSlot(request?.intent?.slots, "pedido"),
       );
+    }
+
+    if (gameState && intentName === "GrokiActividadResponderIntent") {
+      return juegoEnvelope(
+        await playGrokiGameTurn(
+          config,
+          gameState,
+          namedSlot(request?.intent?.slots, "respuesta"),
+        ),
+      );
+    }
+
+    if (intentName === "GrokiActividadIntent") {
+      return runActividad(config, { accion: "abrir" });
+    }
+    if (intentName === "GrokiActividadEstadoIntent") {
+      return runActividad(config, { accion: "estado" });
+    }
+    if (intentName === "GrokiActividadSalirIntent") {
+      return runActividad(config, { accion: "salir" });
+    }
+    if (intentName === "GrokiActividadUnirseIntent") {
+      const perfil = namedSlot(request?.intent?.slots, "perfil");
+      if (!perfil || perfil.length > GROKI_ACTIVIDAD_PERFIL_MAX) {
+        return repeatActividadField(actividadEspera, GROKI_SPEECH.repeatPerfil);
+      }
+      return runActividad(config, { accion: "unirse", perfil });
+    }
+    if (intentName === "GrokiActividadResponderIntent") {
+      if (!actividadEspera) {
+        return grokiSpeech(GROKI_SPEECH.needOpenActividad, {
+          endSession: false,
+          reprompt: GROKI_SPEECH.needOpenActividad,
+        });
+      }
+      const texto = namedSlot(request?.intent?.slots, "respuesta");
+      if (!texto || texto.length > GROKI_ACTIVIDAD_TEXTO_MAX) {
+        return repeatActividadField(actividadEspera, GROKI_SPEECH.repeatRespuesta);
+      }
+      return runActividad(config, { accion: "responder", texto });
+    }
+
+    if (actividadEspera && intentName === "GrokiCaptureIntent") {
+      const texto = namedSlot(request?.intent?.slots, "SearchQuery");
+      switch (actividadEspera) {
+        case "respuesta":
+          if (!texto || texto.length > GROKI_ACTIVIDAD_TEXTO_MAX) {
+            return repeatActividadField(
+              actividadEspera,
+              GROKI_SPEECH.repeatRespuesta,
+            );
+          }
+          return runActividad(config, { accion: "responder", texto });
+        case "nombre":
+          if (!texto || texto.length > GROKI_ACTIVIDAD_PERFIL_MAX) {
+            return repeatActividadField(actividadEspera, GROKI_SPEECH.repeatPerfil);
+          }
+          return runActividad(config, { accion: "unirse", perfil: texto });
+        default: {
+          const exhaustive: never = actividadEspera;
+          return exhaustive;
+        }
+      }
     }
 
     const spoken = spokenFromRequest(envelope);

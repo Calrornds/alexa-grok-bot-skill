@@ -670,6 +670,33 @@ describe("Groki POST /alexa/actividad", () => {
     );
   });
 
+  it("during a current game, an empty GrokiActividadResponderIntent keeps the question", async () => {
+    await withFetch(
+      async () =>
+        new Response(JSON.stringify({ ok: true, juego: "trivia", resultado: "fallo" }), {
+          status: 200,
+        }),
+      async (spy) => {
+        const start = await postGroki(
+          grokiEnvelope({ intentName: "GrokiTriviaIntent" }),
+        );
+        const empty = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiActividadResponderIntent",
+            respuesta: "",
+            attributes: start.json.sessionAttributes,
+          }),
+        );
+        expect(empty.json.sessionAttributes).toEqual(start.json.sessionAttributes);
+        expect(speechText(empty.json)).toMatch(/trivia/i);
+        expect(
+          spy.mock.calls.filter((call) => String(call[0]).includes("/alexa/juego")),
+        ).toHaveLength(0);
+        expect(actividadCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
   it("an open-session side prompt keeps the activity wait so the next answer still posts", async () => {
     await withFetch(
       async () =>

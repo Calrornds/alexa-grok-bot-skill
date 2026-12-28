@@ -612,13 +612,14 @@ async function dispatchGrokiAlexaEnvelope(
     }
 
     if (gameState && intentName === "GrokiActividadResponderIntent") {
-      return juegoEnvelope(
-        await playGrokiGameTurn(
-          config,
-          gameState,
-          namedSlot(request?.intent?.slots, "respuesta"),
-        ),
-      );
+      const spoken = namedSlot(request?.intent?.slots, "respuesta");
+      if (!spoken) {
+        const help = helpForGame(gameState.juego);
+        const kept = grokiSpeech(help, { endSession: false, reprompt: help });
+        kept.sessionAttributes = grokiJuegoAttributes(gameState);
+        return kept;
+      }
+      return juegoEnvelope(await playGrokiGameTurn(config, gameState, spoken));
     }
 
     if (

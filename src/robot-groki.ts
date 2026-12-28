@@ -42,6 +42,20 @@ export type GrokiTesoroResult =
   | { ok: true; veredicto: "si" | "no" | "no_se"; detalle: string }
   | { ok: false; reason: "unconfigured" | "unavailable" | "failed" };
 
+export type GrokiPedidoTipo = "aviso" | "pedido";
+
+export type GrokiPedidoRequest = {
+  tipo: GrokiPedidoTipo;
+  texto: string;
+};
+
+export type GrokiPedidoResult =
+  | { ok: true; estado: "aceptado" | "bloqueado" }
+  | {
+      ok: false;
+      reason: "unconfigured" | "unavailable" | "rate_limited" | "failed";
+    };
+
 function parseHttpsUrl(value: string): URL | undefined {
   try {
     const url = new URL(value);
@@ -202,6 +216,70 @@ export async function postGrokiAccion(
       return { ok: false, reason: "failed" };
     }
     return { ok: true };
+  } catch {
+    return { ok: false, reason: "failed" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function readPedidoPayload(
+  payload: unknown,
+  tipo: GrokiPedidoTipo,
+): "aceptado" | "bloqueado" | undefined {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return undefined;
+  }
+  const record = payload as Record<string, unknown>;
+  if (record.ok !== true) return undefined;
+  if (record.tipo !== tipo) return undefined;
+  if (record.estado === "aceptado" || record.estado === "bloqueado") {
+    return record.estado;
+  }
+  return undefined;
+}
+
+export async function postGrokiPedido(
+  bridge: RobotBridgeConfig | undefined,
+  request: GrokiPedidoRequest,
+  timeoutMs: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<GrokiPedidoResult> {
+  if (!bridge) return { ok: false, reason: "unconfigured" };
+  const parsed = parseHttpsUrl(bridge.url);
+  if (!parsed) return { ok: false, reason: "failed" };
+
+  const requestUrl = new URL("/alexa/pedido", parsed.origin);
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    grokiBridgeTimeoutMs(timeoutMs),
+  );
+  try {
+    const response = await fetchImpl(requestUrl, {
+      method: "POST",
+      headers: bridgeHeaders(bridge, true),
+      body: JSON.stringify({ tipo: request.tipo, texto: request.texto }),
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (response.status === 429) {
+      return { ok: false, reason: "rate_limited" };
+    }
+    if (response.status === 503) {
+      const payload = (await response.json().catch(() => undefined)) as
+        | { error?: string }
+        | undefined;
+      if (payload?.error === "robot_unavailable") {
+        return { ok: false, reason: "unavailable" };
+      }
+      return { ok: false, reason: "failed" };
+    }
+    if (!response.ok) return { ok: false, reason: "failed" };
+    const payload = (await response.json()) as unknown;
+    const estado = readPedidoPayload(payload, request.tipo);
+    if (!estado) return { ok: false, reason: "failed" };
+    return { ok: true, estado };
   } catch {
     return { ok: false, reason: "failed" };
   } finally {

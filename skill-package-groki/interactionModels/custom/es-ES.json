@@ -172,9 +172,41 @@
           ]
         },
         {
+          "name": "GrokiAvisoIntent",
+          "slots": [{ "name": "aviso", "type": "AMAZON.SearchQuery" }],
+          "samples": [
+            "dile a groki que diga {aviso}",
+            "dile a groky que diga {aviso}",
+            "dile a groqui que diga {aviso}",
+            "dile a grokibot que diga {aviso}",
+            "dile al robot que diga {aviso}",
+            "que groki diga {aviso}",
+            "avísale a groki que {aviso}",
+            "manda un aviso a groki {aviso}"
+          ]
+        },
+        {
+          "name": "GrokiPedidoIntent",
+          "slots": [{ "name": "pedido", "type": "AMAZON.SearchQuery" }],
+          "samples": [
+            "pregúntale a groki {pedido}",
+            "pregúntale a groky {pedido}",
+            "pregúntale a groqui {pedido}",
+            "pregúntale a grokibot {pedido}",
+            "pregúntale al robot {pedido}",
+            "pídele a groki que {pedido}",
+            "pídele a groki {pedido}"
+          ]
+        },
+        {
           "name": "GrokiCaptureIntent",
-          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
-          "samples": ["{query}"]
+          "slots": [{ "name": "SearchQuery", "type": "RESPUESTA_GROKI" }],
+          "samples": [
+            "{SearchQuery}",
+            "es {SearchQuery}",
+            "creo que es {SearchQuery}",
+            "mi respuesta es {SearchQuery}"
+          ]
         },
         { "name": "AMAZON.PauseIntent", "samples": [] },
         { "name": "AMAZON.ResumeIntent", "samples": [] },
@@ -184,7 +216,66 @@
         { "name": "AMAZON.StopIntent", "samples": [] },
         { "name": "AMAZON.NavigateHomeIntent", "samples": [] }
       ],
-      "types": []
+      "types": [
+        {
+          "name": "RESPUESTA_GROKI",
+          "values": [
+            { "name": { "value": "sí" } },
+            { "name": { "value": "seguimos" } },
+            { "name": { "value": "sigue" } },
+            { "name": { "value": "otra" } },
+            { "name": { "value": "dale" } },
+            { "name": { "value": "listo" } },
+            { "name": { "value": "terminar" } },
+            { "name": { "value": "ya no" } },
+            { "name": { "value": "gato" } },
+            { "name": { "value": "el gato" } },
+            { "name": { "value": "gata" } },
+            { "name": { "value": "lima" } },
+            { "name": { "value": "neil armstrong" } },
+            { "name": { "value": "armstrong" } },
+            { "name": { "value": "mercurio" } },
+            { "name": { "value": "ocho" } },
+            { "name": { "value": "perro" } },
+            { "name": { "value": "el perro" } },
+            { "name": { "value": "vaca" } },
+            { "name": { "value": "la vaca" } },
+            { "name": { "value": "pato" } },
+            { "name": { "value": "caballo" } },
+            { "name": { "value": "cusco" } },
+            { "name": { "value": "arequipa" } },
+            { "name": { "value": "bogotá" } },
+            { "name": { "value": "madrid" } },
+            { "name": { "value": "buenos aires" } },
+            { "name": { "value": "santiago" } },
+            { "name": { "value": "buzz aldrin" } },
+            { "name": { "value": "yuri gagarin" } },
+            { "name": { "value": "colón" } },
+            { "name": { "value": "venus" } },
+            { "name": { "value": "marte" } },
+            { "name": { "value": "la tierra" } },
+            { "name": { "value": "júpiter" } },
+            { "name": { "value": "saturno" } },
+            { "name": { "value": "la luna" } },
+            { "name": { "value": "uno" } },
+            { "name": { "value": "dos" } },
+            { "name": { "value": "tres" } },
+            { "name": { "value": "cuatro" } },
+            { "name": { "value": "cinco" } },
+            { "name": { "value": "seis" } },
+            { "name": { "value": "siete" } },
+            { "name": { "value": "nueve" } },
+            { "name": { "value": "diez" } },
+            { "name": { "value": "no sé" } },
+            { "name": { "value": "saluda" } },
+            { "name": { "value": "baila" } },
+            { "name": { "value": "siéntate" } },
+            { "name": { "value": "saca una foto" } },
+            { "name": { "value": "simón dice" } },
+            { "name": { "value": "juguemos trivia" } }
+          ]
+        }
+      ]
     }
   }
 }

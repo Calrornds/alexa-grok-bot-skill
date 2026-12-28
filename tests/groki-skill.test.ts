@@ -175,6 +175,11 @@ describe("Groki skill package", () => {
     expect(names).toContain("GrokiCaptureIntent");
     expect(names).toContain("GrokiAvisoIntent");
     expect(names).toContain("GrokiPedidoIntent");
+    expect(names).toContain("GrokiActividadIntent");
+    expect(names).toContain("GrokiActividadEstadoIntent");
+    expect(names).toContain("GrokiActividadUnirseIntent");
+    expect(names).toContain("GrokiActividadResponderIntent");
+    expect(names).toContain("GrokiActividadSalirIntent");
     const capture = model.interactionModel.languageModel.intents.find(
       (intent) => intent.name === "GrokiCaptureIntent",
     );

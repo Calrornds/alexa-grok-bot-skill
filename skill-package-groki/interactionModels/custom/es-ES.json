@@ -199,6 +199,54 @@
           ]
         },
         {
+          "name": "GrokiActividadIntent",
+          "slots": [],
+          "samples": [
+            "actividad con groki",
+            "actividad con groky",
+            "actividad con groqui",
+            "actividad con grokibot",
+            "sigamos la actividad",
+            "abre la actividad"
+          ]
+        },
+        {
+          "name": "GrokiActividadEstadoIntent",
+          "slots": [],
+          "samples": [
+            "cómo va la actividad",
+            "a quién le toca en la actividad"
+          ]
+        },
+        {
+          "name": "GrokiActividadUnirseIntent",
+          "slots": [{ "name": "perfil", "type": "AMAZON.SearchQuery" }],
+          "samples": [
+            "soy {perfil}",
+            "me llamo {perfil}",
+            "súmate a la actividad {perfil}",
+            "une a {perfil} a la actividad"
+          ]
+        },
+        {
+          "name": "GrokiActividadResponderIntent",
+          "slots": [{ "name": "respuesta", "type": "AMAZON.SearchQuery" }],
+          "samples": [
+            "respondo {respuesta}",
+            "la respuesta es {respuesta}",
+            "yo digo {respuesta}"
+          ]
+        },
+        {
+          "name": "GrokiActividadSalirIntent",
+          "slots": [],
+          "samples": [
+            "sal de la actividad",
+            "salir de la actividad",
+            "deja la actividad"
+          ]
+        },
+        {
           "name": "GrokiCaptureIntent",
           "slots": [{ "name": "SearchQuery", "type": "RESPUESTA_GROKI" }],
           "samples": [

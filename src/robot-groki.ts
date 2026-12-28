@@ -56,6 +56,36 @@ export type GrokiPedidoResult =
       reason: "unconfigured" | "unavailable" | "rate_limited" | "failed";
     };
 
+export type GrokiActividadRequest =
+  | { accion: "abrir" }
+  | { accion: "estado" }
+  | { accion: "unirse"; perfil: string }
+  | { accion: "responder"; texto: string }
+  | { accion: "salir" };
+
+export type GrokiActividadOk =
+  | {
+      ok: true;
+      estado: "sin_actividad" | "terminada" | "bloqueada" | "perfil_desconocido";
+      decir: string;
+    }
+  | {
+      ok: true;
+      estado: "abierta";
+      decir: string;
+      turno: string;
+      espera_respuesta: boolean;
+    };
+
+export type GrokiActividadResult =
+  | GrokiActividadOk
+  | {
+      ok: false;
+      reason: "unconfigured" | "unavailable" | "rate_limited" | "failed";
+    };
+
+const GROKI_ACTIVIDAD_DECIR_MAX = 600;
+
 function parseHttpsUrl(value: string): URL | undefined {
   try {
     const url = new URL(value);
@@ -361,6 +391,109 @@ function readTriviaPayload(
     record.juego === "trivia" &&
     record.resultado === resultado
   );
+}
+
+function actividadBody(request: GrokiActividadRequest): Record<string, string> {
+  switch (request.accion) {
+    case "abrir":
+    case "estado":
+    case "salir":
+      return { accion: request.accion };
+    case "unirse":
+      return { accion: "unirse", perfil: request.perfil };
+    case "responder":
+      return { accion: "responder", texto: request.texto };
+    default: {
+      const exhaustive: never = request;
+      return exhaustive;
+    }
+  }
+}
+
+function readDecir(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  if (value.length < 1 || value.length > GROKI_ACTIVIDAD_DECIR_MAX) {
+    return undefined;
+  }
+  return value;
+}
+
+function readActividadPayload(payload: unknown): GrokiActividadOk | undefined {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return undefined;
+  }
+  const record = payload as Record<string, unknown>;
+  if (record.ok !== true) return undefined;
+  const decir = readDecir(record.decir);
+  if (!decir) return undefined;
+  if (record.estado === "abierta") {
+    if (typeof record.turno !== "string") return undefined;
+    if (typeof record.espera_respuesta !== "boolean") return undefined;
+    return {
+      ok: true,
+      estado: "abierta",
+      decir,
+      turno: record.turno,
+      espera_respuesta: record.espera_respuesta,
+    };
+  }
+  if (
+    record.estado === "sin_actividad" ||
+    record.estado === "terminada" ||
+    record.estado === "bloqueada" ||
+    record.estado === "perfil_desconocido"
+  ) {
+    return { ok: true, estado: record.estado, decir };
+  }
+  return undefined;
+}
+
+export async function postGrokiActividad(
+  bridge: RobotBridgeConfig | undefined,
+  request: GrokiActividadRequest,
+  timeoutMs: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<GrokiActividadResult> {
+  if (!bridge) return { ok: false, reason: "unconfigured" };
+  const parsed = parseHttpsUrl(bridge.url);
+  if (!parsed) return { ok: false, reason: "failed" };
+
+  const requestUrl = new URL("/alexa/actividad", parsed.origin);
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    grokiBridgeTimeoutMs(timeoutMs),
+  );
+  try {
+    const response = await fetchImpl(requestUrl, {
+      method: "POST",
+      headers: bridgeHeaders(bridge, true),
+      body: JSON.stringify(actividadBody(request)),
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (response.status === 429) {
+      return { ok: false, reason: "rate_limited" };
+    }
+    if (response.status === 503) {
+      const payload = (await response.json().catch(() => undefined)) as
+        | { error?: string }
+        | undefined;
+      if (payload?.error === "robot_unavailable") {
+        return { ok: false, reason: "unavailable" };
+      }
+      return { ok: false, reason: "failed" };
+    }
+    if (!response.ok) return { ok: false, reason: "failed" };
+    const payload = (await response.json()) as unknown;
+    const parsedPayload = readActividadPayload(payload);
+    if (!parsedPayload) return { ok: false, reason: "failed" };
+    return parsedPayload;
+  } catch {
+    return { ok: false, reason: "failed" };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function postGrokiJuego(

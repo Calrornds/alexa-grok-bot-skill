@@ -581,6 +581,69 @@ describe("Groki POST /alexa/actividad", () => {
     });
   });
 
+  it("while waiting for a name, GrokiActividadResponderIntent does not post an answer", async () => {
+    await withFetch(
+      async () =>
+        new Response(
+          JSON.stringify(estadoOnly("perfil_desconocido", "No encontré ese nombre.")),
+          { status: 200 },
+        ),
+      async (spy) => {
+        const unknown = await postGroki(
+          grokiEnvelope({ intentName: "GrokiActividadUnirseIntent", perfil: "nadie" }),
+        );
+        expect(unknown.json.sessionAttributes).toEqual({
+          grokiActividadEspera: "nombre",
+        });
+        const answered = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiActividadResponderIntent",
+            respuesta: "lima",
+            attributes: unknown.json.sessionAttributes,
+          }),
+        );
+        expect(actividadCalls(spy)).toHaveLength(1);
+        expect(speechText(answered.json)).toBe(ASK_NOMBRE);
+        expect(repromptText(answered.json)).toBe(ASK_NOMBRE);
+        expect(answered.json.sessionAttributes).toEqual({
+          grokiActividadEspera: "nombre",
+        });
+      },
+    );
+  });
+
+  it("during a current game, activity intents keep the game and do not call the activity bridge", async () => {
+    await withFetch(
+      async () =>
+        new Response(JSON.stringify({ ok: true, juego: "trivia", resultado: "acierto" }), {
+          status: 200,
+        }),
+      async (spy) => {
+        const start = await postGroki(
+          grokiEnvelope({ intentName: "GrokiTriviaIntent" }),
+        );
+        const joined = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiActividadUnirseIntent",
+            perfil: "perfil-a",
+            attributes: start.json.sessionAttributes,
+          }),
+        );
+        expect(actividadCalls(spy)).toHaveLength(0);
+        expect(joined.json.sessionAttributes?.juego).toBe("trivia");
+
+        const opened = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiActividadIntent",
+            attributes: start.json.sessionAttributes,
+          }),
+        );
+        expect(actividadCalls(spy)).toHaveLength(0);
+        expect(opened.json.sessionAttributes?.juego).toBe("trivia");
+      },
+    );
+  });
+
   it("during a current game, GrokiActividadResponderIntent is treated as a game answer", async () => {
     await withFetch(
       async () =>

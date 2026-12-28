@@ -621,6 +621,26 @@ async function dispatchGrokiAlexaEnvelope(
       );
     }
 
+    if (
+      gameState &&
+      (intentName === "GrokiActividadIntent" ||
+        intentName === "GrokiActividadEstadoIntent" ||
+        intentName === "GrokiActividadSalirIntent" ||
+        intentName === "GrokiActividadUnirseIntent")
+    ) {
+      const spoken =
+        intentName === "GrokiActividadUnirseIntent"
+          ? namedSlot(request?.intent?.slots, "perfil")
+          : "";
+      if (spoken) {
+        return juegoEnvelope(await playGrokiGameTurn(config, gameState, spoken));
+      }
+      const help = helpForGame(gameState.juego);
+      const kept = grokiSpeech(help, { endSession: false, reprompt: help });
+      kept.sessionAttributes = grokiJuegoAttributes(gameState);
+      return kept;
+    }
+
     if (intentName === "GrokiActividadIntent") {
       return runActividad(config, { accion: "abrir" });
     }
@@ -638,7 +658,10 @@ async function dispatchGrokiAlexaEnvelope(
       return runActividad(config, { accion: "unirse", perfil });
     }
     if (intentName === "GrokiActividadResponderIntent") {
-      if (!actividadEspera) {
+      if (actividadEspera !== "respuesta") {
+        if (actividadEspera === "nombre") {
+          return keepActividad(GROKI_SPEECH.askNombre, "nombre");
+        }
         return grokiSpeech(GROKI_SPEECH.needOpenActividad, {
           endSession: false,
           reprompt: GROKI_SPEECH.needOpenActividad,

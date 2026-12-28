@@ -6,7 +6,12 @@ import {
   type GrokiCommand,
   type GrokiEmocion,
 } from "./groki-comandos.js";
-import { fetchGrokiCanciones, postGrokiAccion } from "./robot-groki.js";
+import {
+  fetchGrokiCanciones,
+  postGrokiAccion,
+  postGrokiPedido,
+  type GrokiPedidoTipo,
+} from "./robot-groki.js";
 import {
   grokiJuegoAttributes,
   helpForGame,
@@ -86,7 +91,15 @@ export const GROKI_SPEECH = {
   missionInner:
     'Atención. Modo misión espía activado. <amazon:effect name="whispered">Groki entra en silencio.</amazon:effect>',
   despertar: "¡Buenos días! Groki ya despertó.",
+  pedidoAccepted: "Listo, se lo paso a Groki.",
+  pedidoBlocked: "Eso no se puede pedir por Alexa.",
+  pedidoRateLimited: "Groki recibió muchos pedidos seguidos. Prueba en un momento.",
+  pedidoTooLong: "Eso es muy largo para mandarlo a Groki.",
+  repeatAviso: "Repite el aviso.",
+  repeatPedido: "Repite el pedido.",
 } as const;
+
+const GROKI_PEDIDO_TEXTO_MAX = 240;
 
 function grokiSpeech(
   text: string,
@@ -260,6 +273,69 @@ async function runAccion(
   return grokiSpeech(GROKI_SPEECH.bridgeFailed, { endSession: true });
 }
 
+function namedSlot(
+  slots: Record<string, GrokiAlexaSlot | undefined> | undefined,
+  name: string,
+): string {
+  return slots?.[name]?.value?.trim() ?? "";
+}
+
+async function runPedidoLibre(
+  config: AppConfig,
+  tipo: GrokiPedidoTipo,
+  texto: string,
+): Promise<SkillEnvelope> {
+  if (!texto) {
+    let repeat: string;
+    switch (tipo) {
+      case "aviso":
+        repeat = GROKI_SPEECH.repeatAviso;
+        break;
+      case "pedido":
+        repeat = GROKI_SPEECH.repeatPedido;
+        break;
+      default: {
+        const exhaustive: never = tipo;
+        return exhaustive;
+      }
+    }
+    return grokiSpeech(repeat, { endSession: false, reprompt: repeat });
+  }
+  if (texto.length > GROKI_PEDIDO_TEXTO_MAX) {
+    return grokiSpeech(GROKI_SPEECH.pedidoTooLong, { endSession: true });
+  }
+  const result = await postGrokiPedido(
+    config.robotBridge,
+    { tipo, texto },
+    config.cosWebhookTimeoutMs,
+  );
+  if (result.ok) {
+    switch (result.estado) {
+      case "aceptado":
+        return grokiSpeech(GROKI_SPEECH.pedidoAccepted, { endSession: true });
+      case "bloqueado":
+        return grokiSpeech(GROKI_SPEECH.pedidoBlocked, { endSession: true });
+      default: {
+        const exhaustive: never = result.estado;
+        return exhaustive;
+      }
+    }
+  }
+  switch (result.reason) {
+    case "unavailable":
+      return grokiSpeech(GROKI_SPEECH.robotUnavailable, { endSession: true });
+    case "rate_limited":
+      return grokiSpeech(GROKI_SPEECH.pedidoRateLimited, { endSession: true });
+    case "unconfigured":
+    case "failed":
+      return grokiSpeech(GROKI_SPEECH.bridgeFailed, { endSession: true });
+    default: {
+      const exhaustive: never = result.reason;
+      return exhaustive;
+    }
+  }
+}
+
 async function runCara(
   config: AppConfig,
   emocion: GrokiEmocion,
@@ -378,6 +454,21 @@ export async function handleGrokiAlexaEnvelope(
           endSession: false,
           reprompt: GROKI_SPEECH.help,
         },
+      );
+    }
+
+    if (intentName === "GrokiAvisoIntent") {
+      return runPedidoLibre(
+        config,
+        "aviso",
+        namedSlot(request?.intent?.slots, "aviso"),
+      );
+    }
+    if (intentName === "GrokiPedidoIntent") {
+      return runPedidoLibre(
+        config,
+        "pedido",
+        namedSlot(request?.intent?.slots, "pedido"),
       );
     }
 

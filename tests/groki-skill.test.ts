@@ -47,6 +47,9 @@ function grokiEnvelope(options: {
   intentName?: string;
   query?: string;
   cara?: string;
+  aviso?: string;
+  pedido?: string;
+  SearchQuery?: string;
   applicationId?: string;
   audioToken?: string;
   audioOffset?: number;
@@ -58,6 +61,15 @@ function grokiEnvelope(options: {
   }
   if (options.cara !== undefined) {
     slots.cara = { name: "cara", value: options.cara };
+  }
+  if (options.aviso !== undefined) {
+    slots.aviso = { name: "aviso", value: options.aviso };
+  }
+  if (options.pedido !== undefined) {
+    slots.pedido = { name: "pedido", value: options.pedido };
+  }
+  if (options.SearchQuery !== undefined) {
+    slots.SearchQuery = { name: "SearchQuery", value: options.SearchQuery };
   }
   return {
     version: "1.0",
@@ -146,15 +158,42 @@ describe("Groki skill package", () => {
       "utf8",
     );
     const model = JSON.parse(raw) as {
-      interactionModel: { languageModel: { invocationName: string; intents: Array<{ name: string; slots?: Array<{ type: string }> }> } };
+      interactionModel: {
+        languageModel: {
+          invocationName: string;
+          intents: Array<{
+            name: string;
+            slots?: Array<{ name: string; type: string }>;
+            samples?: string[];
+          }>;
+          types?: Array<{ name: string }>;
+        };
+      };
     };
     expect(model.interactionModel.languageModel.invocationName).toBe("mi groki");
     const names = model.interactionModel.languageModel.intents.map((intent) => intent.name);
     expect(names).toContain("GrokiCaptureIntent");
+    expect(names).toContain("GrokiAvisoIntent");
+    expect(names).toContain("GrokiPedidoIntent");
     const capture = model.interactionModel.languageModel.intents.find(
       (intent) => intent.name === "GrokiCaptureIntent",
     );
-    expect(capture?.slots?.some((slot) => slot.type === "AMAZON.SearchQuery")).toBe(true);
+    expect(capture?.slots).toEqual([{ name: "SearchQuery", type: "RESPUESTA_GROKI" }]);
+    expect(capture?.samples).toEqual([
+      "{SearchQuery}",
+      "es {SearchQuery}",
+      "creo que es {SearchQuery}",
+      "mi respuesta es {SearchQuery}",
+    ]);
+    expect(model.interactionModel.languageModel.types?.some((type) => type.name === "RESPUESTA_GROKI")).toBe(true);
+    const aviso = model.interactionModel.languageModel.intents.find(
+      (intent) => intent.name === "GrokiAvisoIntent",
+    );
+    expect(aviso?.slots).toEqual([{ name: "aviso", type: "AMAZON.SearchQuery" }]);
+    const pedido = model.interactionModel.languageModel.intents.find(
+      (intent) => intent.name === "GrokiPedidoIntent",
+    );
+    expect(pedido?.slots).toEqual([{ name: "pedido", type: "AMAZON.SearchQuery" }]);
   });
 
   it("skill-package-groki manifest points at /alexa-groki and AUDIO_PLAYER", () => {
@@ -713,6 +752,237 @@ describe("Groki SSML and error speech", () => {
       }
       expect(webhookCalls(spy)).toHaveLength(0);
     });
+  });
+});
+
+function pedidoOk(tipo: "aviso" | "pedido", estado: "aceptado" | "bloqueado") {
+  return { ok: true, tipo, estado };
+}
+
+describe("Groki POST /alexa/pedido", () => {
+  it("GrokiAvisoIntent posts tipo aviso and speaks the accepted ack", async () => {
+    await withFetch(
+      async () => new Response(JSON.stringify(pedidoOk("aviso", "aceptado")), { status: 200 }),
+      async (spy) => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({
+            intentName: "GrokiAvisoIntent",
+            aviso: "la cena está lista",
+          }),
+        );
+        expect(res.status).toBe(200);
+        expect(speechText(await res.json())).toBe("Listo, se lo paso a Groki.");
+        const call = spy.mock.calls.find((item) =>
+          String(item[0]).includes("/alexa/pedido"),
+        );
+        expect(call).toBeTruthy();
+        expect(String(call![0])).toBe("https://bridge.example/alexa/pedido");
+        const init = call![1] as RequestInit;
+        expect(init.method).toBe("POST");
+        expect(init.redirect).toBe("error");
+        const headers = init.headers as Record<string, string>;
+        expect(headers.Authorization).toBe("Bearer bridge-token");
+        expect(headers["CF-Access-Client-Id"]).toBe("cf-id");
+        expect(headers["CF-Access-Client-Secret"]).toBe("cf-secret");
+        expect(headers["Content-Type"]).toBe("application/json");
+        expect(headers.Accept).toBe("application/json");
+        expect(JSON.parse(String(init.body))).toEqual({
+          tipo: "aviso",
+          texto: "la cena está lista",
+        });
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
+  it("GrokiPedidoIntent posts tipo pedido and speaks the accepted ack", async () => {
+    await withFetch(
+      async () => new Response(JSON.stringify(pedidoOk("pedido", "aceptado")), { status: 200 }),
+      async (spy) => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({
+            intentName: "GrokiPedidoIntent",
+            pedido: "cuéntame un chiste",
+          }),
+        );
+        expect(speechText(await res.json())).toBe("Listo, se lo paso a Groki.");
+        const body = JSON.parse(String((spy.mock.calls[0]![1] as RequestInit).body));
+        expect(body).toEqual({ tipo: "pedido", texto: "cuéntame un chiste" });
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
+  it.each([
+    ["aviso", "bloqueado", "Eso no se puede pedir por Alexa."],
+    ["pedido", "bloqueado", "Eso no se puede pedir por Alexa."],
+  ] as const)("%s %s maps to the blocked speech", async (tipo, estado, speech) => {
+    await withFetch(
+      async () => new Response(JSON.stringify(pedidoOk(tipo, estado)), { status: 200 }),
+      async (spy) => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope(
+            tipo === "aviso"
+              ? { intentName: "GrokiAvisoIntent", aviso: "hola" }
+              : { intentName: "GrokiPedidoIntent", pedido: "hola" },
+          ),
+        );
+        expect(speechText(await res.json())).toBe(speech);
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
+  it("429 rate_limited asks to retry later", async () => {
+    await withFetch(
+      async () =>
+        new Response(JSON.stringify({ ok: false, error: "rate_limited" }), { status: 429 }),
+      async (spy) => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({ intentName: "GrokiPedidoIntent", pedido: "qué hora es" }),
+        );
+        expect(speechText(await res.json())).toBe(
+          "Groki recibió muchos pedidos seguidos. Prueba en un momento.",
+        );
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
+  it("503 robot_unavailable says Groki is not connected", async () => {
+    await withFetch(
+      async () =>
+        new Response(JSON.stringify({ ok: false, error: "robot_unavailable" }), {
+          status: 503,
+        }),
+      async (spy) => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({ intentName: "GrokiAvisoIntent", aviso: "ven un momento" }),
+        );
+        expect(speechText(await res.json())).toBe(GROKI_SPEECH.robotUnavailable);
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
+  it("bridge error, timeout, missing config, or off-contract body says it could not talk to Groki", async () => {
+    await withFetch(async () => new Response("nope", { status: 500 }), async (spy) => {
+      const res = await postPath(
+        "/alexa-groki",
+        grokiEnvelope({ intentName: "GrokiPedidoIntent", pedido: "qué hora es" }),
+      );
+      expect(speechText(await res.json())).toBe(GROKI_SPEECH.bridgeFailed);
+      expect(webhookCalls(spy)).toHaveLength(0);
+    });
+
+    await withFetch(async () => {
+      const err = new Error("aborted");
+      err.name = "AbortError";
+      throw err;
+    }, async (spy) => {
+      const res = await postPath(
+        "/alexa-groki",
+        grokiEnvelope({ intentName: "GrokiAvisoIntent", aviso: "ven" }),
+      );
+      expect(speechText(await res.json())).toBe(GROKI_SPEECH.bridgeFailed);
+      expect(webhookCalls(spy)).toHaveLength(0);
+    });
+
+    await withFetch(async () => new Response("{}", { status: 200 }), async (spy) => {
+      const res = await postPath(
+        "/alexa-groki",
+        grokiEnvelope({ intentName: "GrokiPedidoIntent", pedido: "qué hora es" }),
+        testConfig({ ROBOT_BRIDGE_URL: undefined }),
+      );
+      expect(speechText(await res.json())).toBe(GROKI_SPEECH.bridgeFailed);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    await withFetch(
+      async () =>
+        new Response(JSON.stringify({ ok: true, tipo: "aviso", estado: "aceptado" }), {
+          status: 200,
+        }),
+      async (spy) => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({ intentName: "GrokiPedidoIntent", pedido: "qué hora es" }),
+        );
+        expect(speechText(await res.json())).toBe(GROKI_SPEECH.bridgeFailed);
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
+  });
+
+  it("empty aviso or pedido asks to repeat and does not call the bridge", async () => {
+    await withFetch(async () => new Response("{}", { status: 200 }), async (spy) => {
+      const aviso = await postPath(
+        "/alexa-groki",
+        grokiEnvelope({ intentName: "GrokiAvisoIntent", aviso: "   " }),
+      );
+      expect(speechText(await aviso.json())).toBe(GROKI_SPEECH.repeatAviso);
+      const pedido = await postPath(
+        "/alexa-groki",
+        grokiEnvelope({ intentName: "GrokiPedidoIntent" }),
+      );
+      expect(speechText(await pedido.json())).toBe(GROKI_SPEECH.repeatPedido);
+      expect(spy).not.toHaveBeenCalled();
+    });
+  });
+
+  it("text longer than 240 characters is rejected without calling the bridge", async () => {
+    await withFetch(async () => new Response("{}", { status: 200 }), async (spy) => {
+      const res = await postPath(
+        "/alexa-groki",
+        grokiEnvelope({
+          intentName: "GrokiPedidoIntent",
+          pedido: "a".repeat(241),
+        }),
+      );
+      expect(speechText(await res.json())).toBe(GROKI_SPEECH.pedidoTooLong);
+      expect(spy).not.toHaveBeenCalled();
+    });
+  });
+
+  it("trims texto and accepts 240 characters", async () => {
+    await withFetch(
+      async () => new Response(JSON.stringify(pedidoOk("aviso", "aceptado")), { status: 200 }),
+      async (spy) => {
+        const texto = `  ${"b".repeat(240)}  `;
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({ intentName: "GrokiAvisoIntent", aviso: texto }),
+        );
+        expect(speechText(await res.json())).toBe("Listo, se lo paso a Groki.");
+        expect(JSON.parse(String((spy.mock.calls[0]![1] as RequestInit).body))).toEqual({
+          tipo: "aviso",
+          texto: "b".repeat(240),
+        });
+      },
+    );
+  });
+
+  it("GrokiCaptureIntent still reads the SearchQuery slot", async () => {
+    await withFetch(
+      async () => new Response(JSON.stringify(accionOk("saludar")), { status: 200 }),
+      async (spy) => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({
+            intentName: "GrokiCaptureIntent",
+            SearchQuery: "dile a Groki que salude",
+          }),
+        );
+        expect(res.status).toBe(200);
+        expect(String(spy.mock.calls[0]![0])).toBe("https://bridge.example/alexa/accion");
+        expect(webhookCalls(spy)).toHaveLength(0);
+      },
+    );
   });
 });
 

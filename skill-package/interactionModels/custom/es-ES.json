@@ -7,13 +7,23 @@
           "name": "AskIntent",
           "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
           "samples": [
-            "qué hay para hoy {query}",
-            "qué hay {query}",
+            "quiero saber {query}",
+            "necesito saber {query}",
+            "dime {query}",
+            "cuéntame {query}",
+            "consulta {query}",
             "pregunta {query}",
             "dile {query}",
             "pídele {query}",
             "pide {query}",
-            "{query}"
+            "encargo {query}",
+            "pedido {query}",
+            "me dices {query}",
+            "puedes decirme {query}",
+            "averigua {query}",
+            "infórmame {query}",
+            "sobre {query}",
+            "que me digas {query}"
           ]
         },
         {
@@ -26,7 +36,11 @@
             "pon un cuento",
             "reproduce la música",
             "reproduce un cuento",
-            "pon {query}"
+            "pon {query}",
+            "que ponga la música del robot",
+            "que ponga la música",
+            "ponga la música del robot",
+            "pon la música del robot"
           ]
         },
         { "name": "AMAZON.PauseIntent", "samples": [] },

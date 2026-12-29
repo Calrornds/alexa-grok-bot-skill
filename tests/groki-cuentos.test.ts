@@ -486,6 +486,70 @@ describe("written Groki stories", () => {
     );
   });
 
+  it("Resume during a written story posts seguir with silence", async () => {
+    await withFetch(
+      async () =>
+        new Response(
+          JSON.stringify(
+            cuentoOk({
+              texto: PARTE_2,
+              escuchar: true,
+              fin: false,
+              estado: "en_curso",
+            }),
+          ),
+          { status: 200 },
+        ),
+      async (spy) => {
+        const { json } = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.ResumeIntent",
+            attributes: cuentoSession(),
+          }),
+        );
+        expect(postedBodies(spy)).toEqual([
+          {
+            accion: "seguir",
+            sesion: SESION,
+            respuesta: "",
+            silencio: true,
+          },
+        ]);
+        expect(speechText(json)).toBe(PARTE_2);
+      },
+    );
+  });
+
+  it("Pause during a written story posts pausar and closes", async () => {
+    await withFetch(
+      async () =>
+        new Response(
+          JSON.stringify(
+            cuentoOk({
+              texto: "Pausamos el cuento.",
+              escuchar: false,
+              fin: true,
+              estado: "pausado",
+            }),
+          ),
+          { status: 200 },
+        ),
+      async (spy) => {
+        const { json } = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: cuentoSession(),
+          }),
+        );
+        expect(postedBodies(spy)).toEqual([
+          { accion: "pausar", sesion: SESION },
+        ]);
+        expect(speechText(json)).toBe("Pausamos el cuento.");
+        expect(json.response.shouldEndSession).toBe(true);
+      },
+    );
+  });
+
   it("stop during a written story posts pausar and closes", async () => {
     await withFetch(
       async () =>

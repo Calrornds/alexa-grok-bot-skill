@@ -1163,6 +1163,14 @@ describe("CAL-1323 characterization", () => {
     }
   });
 
+  it("Resume with nothing open and no audio token speaks the resume failure", async () => {
+    const res = await postPath(
+      "/alexa-groki",
+      grokiEnvelope({ intentName: "AMAZON.ResumeIntent" }),
+    );
+    expect(speechText(await res.json())).toBe(SPEECH.resumeFailed);
+  });
+
   it("action and face errors speak the same bridge phrases", async () => {
     await withFetch(
       async () =>

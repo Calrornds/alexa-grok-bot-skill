@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "../src/config.js";
 import { handleHttpRequest } from "../src/http-app.js";
 import { GROKI_SPEECH } from "../src/groki-skill.js";
+import { SPEECH } from "../src/speech.js";
 import { postGrokiActividad } from "../src/robot-groki.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -792,5 +793,34 @@ describe("CAL-1324 characterization", () => {
       );
       expect(result).toEqual({ ok: false, reason: item.reason });
     }
+  });
+});
+
+describe("CAL-1327 characterization", () => {
+  it("Pause, Stop, and Cancel during an activity wait stop audio and drop the wait", async () => {
+    for (const intentName of [
+      "AMAZON.PauseIntent",
+      "AMAZON.StopIntent",
+      "AMAZON.CancelIntent",
+    ]) {
+      const { json } = await postGroki(
+        grokiEnvelope({
+          intentName,
+          attributes: { grokiActividadEspera: "respuesta" },
+        }),
+      );
+      expect(json.response.shouldEndSession).toBe(true);
+      expect(json.sessionAttributes?.grokiActividadEspera).toBeUndefined();
+    }
+  });
+
+  it("Resume during an activity wait currently resumes audio", async () => {
+    const { json } = await postGroki(
+      grokiEnvelope({
+        intentName: "AMAZON.ResumeIntent",
+        attributes: { grokiActividadEspera: "respuesta" },
+      }),
+    );
+    expect(speechText(json)).toBe(SPEECH.resumeFailed);
   });
 });

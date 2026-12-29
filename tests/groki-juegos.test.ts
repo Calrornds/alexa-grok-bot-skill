@@ -425,6 +425,31 @@ describe("Groki games on /alexa-groki", () => {
     expect(stopped.json.response.shouldEndSession).toBe(true);
   });
 
+  it("Pause and Cancel during a game stop audio and drop the game", async () => {
+    const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+    for (const intentName of ["AMAZON.PauseIntent", "AMAZON.CancelIntent"]) {
+      const stopped = await postGroki(
+        grokiEnvelope({
+          intentName,
+          attributes: start.json.sessionAttributes,
+        }),
+      );
+      expect(stopped.json.response.shouldEndSession).toBe(true);
+      expect(stopped.json.sessionAttributes?.juego).toBeUndefined();
+    }
+  });
+
+  it("Resume during a game currently resumes audio", async () => {
+    const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+    const resumed = await postGroki(
+      grokiEnvelope({
+        intentName: "AMAZON.ResumeIntent",
+        attributes: start.json.sessionAttributes,
+      }),
+    );
+    expect(speechText(resumed.json)).toBe(SPEECH.resumeFailed);
+  });
+
   it("help during a game repeats the rules and keeps the session", async () => {
     const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
     const help = await postGroki(

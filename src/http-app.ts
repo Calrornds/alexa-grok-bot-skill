@@ -14,12 +14,7 @@ import {
 import { AlexaVerifyError, verifyAlexaRequest } from "./verify.js";
 import { announceVoiceMonkey } from "./voice-monkey.js";
 import { wakeCos, type WakePayload } from "./wake.js";
-import {
-  grokiApplicationIdAllowed,
-  grokiSkillIdMisconfigured,
-  handleGrokiAlexaEnvelope,
-  GROKI_SPEECH,
-} from "./groki-skill.js";
+import { handleGrokiAlexaEnvelope, GROKI_SPEECH } from "./groki-skill.js";
 
 export type EnvLike = Record<string, string | undefined>;
 
@@ -98,18 +93,89 @@ export function envelopeApplicationId(envelope: AlexaEnvelope): string | undefin
   );
 }
 
-function skillIdMisconfigured(config: AppConfig): boolean {
-  return config.nodeEnv === "production" && !config.skillApplicationId;
+function skillIdMisconfigured(
+  config: AppConfig,
+  skillId: string | undefined,
+): boolean {
+  return config.nodeEnv === "production" && !skillId;
 }
 
 function applicationIdAllowed(
   config: AppConfig,
-  envelope: AlexaEnvelope,
+  skillId: string | undefined,
+  applicationId: string | undefined,
 ): boolean {
-  if (!config.skillApplicationId) {
+  if (!skillId) {
     return config.nodeEnv !== "production";
   }
-  return envelopeApplicationId(envelope) === config.skillApplicationId;
+  return applicationId === skillId;
+}
+
+type SkillPostSpec = {
+  skillId: string | undefined;
+  missingIdLog: string;
+  bodyLog: string;
+  rejectedLog: string;
+  responseLog: string;
+  handlerErrorLog: string;
+  handlerErrorSpeech: string;
+  handle: (envelope: AlexaEnvelope) => Promise<SkillEnvelope>;
+};
+
+async function handleSkillPost(
+  request: Request,
+  config: AppConfig,
+  path: string,
+  spec: SkillPostSpec,
+): Promise<Response> {
+  if (skillIdMisconfigured(config, spec.skillId)) {
+    console.error(spec.missingIdLog);
+    return jsonResponse(400, { error: "skill_id_not_configured" });
+  }
+
+  try {
+    const rawBody = await request.text();
+    console.log(spec.bodyLog, {
+      bodyLength: rawBody.length,
+      path,
+    });
+
+    if (!config.skipVerify) {
+      await verifyAlexaRequest(rawBody, request.headers);
+    }
+
+    let envelope: AlexaEnvelope;
+    try {
+      envelope = JSON.parse(rawBody) as AlexaEnvelope;
+    } catch {
+      return jsonResponse(400, { error: "invalid_json" });
+    }
+
+    const got = envelopeApplicationId(envelope);
+    if (!applicationIdAllowed(config, spec.skillId, got)) {
+      console.warn(spec.rejectedLog, {
+        hasApplicationId: Boolean(got),
+        requestType: envelope.request?.type ?? null,
+      });
+      return jsonResponse(400, { error: "invalid_application_id" });
+    }
+
+    const out = await spec.handle(envelope);
+    const serialized = JSON.stringify(out);
+    console.log(spec.responseLog, {
+      requestType: envelope.request?.type,
+      intentName: envelope.request?.intent?.name,
+      bodyLength: serialized.length,
+    });
+    return jsonResponse(200, out);
+  } catch (err) {
+    if (err instanceof AlexaVerifyError) {
+      console.error("[verify] rejected", err.message);
+      return jsonResponse(400, { error: "invalid_alexa_signature" });
+    }
+    console.error(spec.handlerErrorLog, err);
+    return jsonResponse(200, speechSkillResponse(spec.handlerErrorSpeech));
+  }
 }
 
 function slotValue(
@@ -350,109 +416,31 @@ export async function handleHttpRequest(
   }
 
   if (request.method === "POST" && (path === "/alexa" || path === "/")) {
-    if (skillIdMisconfigured(config)) {
-      console.error(
+    return handleSkillPost(request, config, path, {
+      skillId: config.skillApplicationId,
+      missingIdLog:
         "[config] SKILL_APPLICATION_ID missing in production; rejecting all /alexa requests (fail closed)",
-      );
-      return jsonResponse(400, { error: "skill_id_not_configured" });
-    }
-
-    try {
-      const rawBody = await request.text();
-      console.log("[alexa] POST body", {
-        bodyLength: rawBody.length,
-        path,
-      });
-
-      if (!config.skipVerify) {
-        await verifyAlexaRequest(rawBody, request.headers);
-      }
-
-      let envelope: AlexaEnvelope;
-      try {
-        envelope = JSON.parse(rawBody) as AlexaEnvelope;
-      } catch {
-        return jsonResponse(400, { error: "invalid_json" });
-      }
-
-      if (!applicationIdAllowed(config, envelope)) {
-        const got = envelopeApplicationId(envelope);
-        console.warn("[skill-id] rejected", {
-          hasApplicationId: Boolean(got),
-          requestType: envelope.request?.type ?? null,
-        });
-        return jsonResponse(400, { error: "invalid_application_id" });
-      }
-
-      const out = await handleAlexaEnvelope(config, envelope, waitUntil);
-      const serialized = JSON.stringify(out);
-      console.log("[alexa] response", {
-        requestType: envelope.request?.type,
-        intentName: envelope.request?.intent?.name,
-        bodyLength: serialized.length,
-      });
-      return jsonResponse(200, out);
-    } catch (err) {
-      if (err instanceof AlexaVerifyError) {
-        console.error("[verify] rejected", err.message);
-        return jsonResponse(400, { error: "invalid_alexa_signature" });
-      }
-      console.error("[alexa] handler error", err);
-      return jsonResponse(200, speechSkillResponse(SPEECH.ackWakeFailed));
-    }
+      bodyLog: "[alexa] POST body",
+      rejectedLog: "[skill-id] rejected",
+      responseLog: "[alexa] response",
+      handlerErrorLog: "[alexa] handler error",
+      handlerErrorSpeech: SPEECH.ackWakeFailed,
+      handle: (envelope) => handleAlexaEnvelope(config, envelope, waitUntil),
+    });
   }
 
   if (request.method === "POST" && path === "/alexa-groki") {
-    if (grokiSkillIdMisconfigured(config)) {
-      console.error(
+    return handleSkillPost(request, config, path, {
+      skillId: config.alexaGrokiSkillId,
+      missingIdLog:
         "[config] ALEXA_GROKI_SKILL_ID missing in production; rejecting all /alexa-groki requests (fail closed)",
-      );
-      return jsonResponse(400, { error: "skill_id_not_configured" });
-    }
-
-    try {
-      const rawBody = await request.text();
-      console.log("[alexa-groki] POST body", {
-        bodyLength: rawBody.length,
-        path,
-      });
-
-      if (!config.skipVerify) {
-        await verifyAlexaRequest(rawBody, request.headers);
-      }
-
-      let envelope: AlexaEnvelope;
-      try {
-        envelope = JSON.parse(rawBody) as AlexaEnvelope;
-      } catch {
-        return jsonResponse(400, { error: "invalid_json" });
-      }
-
-      if (!grokiApplicationIdAllowed(config, envelopeApplicationId(envelope))) {
-        const got = envelopeApplicationId(envelope);
-        console.warn("[groki-skill-id] rejected", {
-          hasApplicationId: Boolean(got),
-          requestType: envelope.request?.type ?? null,
-        });
-        return jsonResponse(400, { error: "invalid_application_id" });
-      }
-
-      const out = await handleGrokiAlexaEnvelope(config, envelope);
-      const serialized = JSON.stringify(out);
-      console.log("[alexa-groki] response", {
-        requestType: envelope.request?.type,
-        intentName: envelope.request?.intent?.name,
-        bodyLength: serialized.length,
-      });
-      return jsonResponse(200, out);
-    } catch (err) {
-      if (err instanceof AlexaVerifyError) {
-        console.error("[verify] rejected", err.message);
-        return jsonResponse(400, { error: "invalid_alexa_signature" });
-      }
-      console.error("[alexa-groki] handler error", err);
-      return jsonResponse(200, speechSkillResponse(GROKI_SPEECH.bridgeFailed));
-    }
+      bodyLog: "[alexa-groki] POST body",
+      rejectedLog: "[groki-skill-id] rejected",
+      responseLog: "[alexa-groki] response",
+      handlerErrorLog: "[alexa-groki] handler error",
+      handlerErrorSpeech: GROKI_SPEECH.bridgeFailed,
+      handle: (envelope) => handleGrokiAlexaEnvelope(config, envelope),
+    });
   }
 
   return jsonResponse(404, { error: "not_found" });

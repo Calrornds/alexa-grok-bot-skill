@@ -874,6 +874,14 @@ describe("Groki multi-turn conversation", () => {
           grokiEnvelope({ intentName: "GrokiSimonIntent" }),
         );
         expect(start.json.sessionAttributes?.juego).toBe("simon");
+        const no = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.NoIntent",
+            attributes: start.json.sessionAttributes,
+          }),
+        );
+        expect(speechText(no.json)).toMatch(/Di sí para seguir/);
+        expect(no.json.sessionAttributes?.turno).toBe(1);
         const yes = await postGroki(
           grokiEnvelope({
             intentName: "AMAZON.YesIntent",
@@ -911,11 +919,61 @@ describe("Groki multi-turn conversation", () => {
             attributes: { grokiActividadEspera: "respuesta" },
           }),
         );
+        const no = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.NoIntent",
+            attributes: { grokiActividadEspera: "respuesta" },
+          }),
+        );
         expect(speechText(yes.json)).toContain("sí");
+        expect(speechText(no.json)).toContain("no");
         const bodies = callsTo(spy, "/alexa/actividad").map((call) =>
           JSON.parse(String((call[1] as RequestInit).body)),
         );
         expect(bodies[0]).toEqual({ accion: "responder", texto: "sí" });
+        expect(bodies[1]).toEqual({ accion: "responder", texto: "no" });
+      },
+    );
+  });
+
+  it("outside conversation, yes and no join an activity by name", async () => {
+    await withFetch(
+      async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          accion?: string;
+          perfil?: string;
+        };
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            estado: "abierta",
+            decir: `unido ${body.perfil ?? body.accion}`,
+            turno: "ana",
+            espera_respuesta: true,
+          }),
+          { status: 200 },
+        );
+      },
+      async (spy) => {
+        const yes = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.YesIntent",
+            attributes: { grokiActividadEspera: "nombre" },
+          }),
+        );
+        const no = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.NoIntent",
+            attributes: { grokiActividadEspera: "nombre" },
+          }),
+        );
+        expect(speechText(yes.json)).toContain("sí");
+        expect(speechText(no.json)).toContain("no");
+        const bodies = callsTo(spy, "/alexa/actividad").map((call) =>
+          JSON.parse(String((call[1] as RequestInit).body)),
+        );
+        expect(bodies[0]).toEqual({ accion: "unirse", perfil: "sí" });
+        expect(bodies[1]).toEqual({ accion: "unirse", perfil: "no" });
       },
     );
   });
@@ -924,8 +982,11 @@ describe("Groki multi-turn conversation", () => {
     const yes = await postGroki(
       grokiEnvelope({ intentName: "AMAZON.YesIntent" }),
     );
+    const no = await postGroki(grokiEnvelope({ intentName: "AMAZON.NoIntent" }));
     expect(yes.json.response.shouldEndSession).toBe(false);
+    expect(no.json.response.shouldEndSession).toBe(false);
     expect(speechText(yes.json)).toMatch(/No te entendí/);
+    expect(speechText(no.json)).toMatch(/No te entendí/);
   });
 
   it("outside conversation, pedido still posts to /alexa/pedido", async () => {

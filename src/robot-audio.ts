@@ -9,7 +9,7 @@ export type BridgeAudioResult =
   | { ok: true; audio: BridgeAudio }
   | { ok: false; reason: "unconfigured" | "unreachable" | "rejected" };
 
-function parseHttpsUrl(value: string): URL | undefined {
+export function parseHttpsUrl(value: string): URL | undefined {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:") return undefined;
@@ -34,6 +34,28 @@ export function isAllowedBridgeAudioUrl(
   return audio.origin === origin;
 }
 
+export function bridgeHeaders(
+  bridge: RobotBridgeConfig,
+  jsonBody: boolean,
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  if (jsonBody) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (bridge.token) {
+    headers.Authorization = `Bearer ${bridge.token}`;
+  }
+  if (bridge.cfAccessClientId) {
+    headers["CF-Access-Client-Id"] = bridge.cfAccessClientId;
+  }
+  if (bridge.cfAccessClientSecret) {
+    headers["CF-Access-Client-Secret"] = bridge.cfAccessClientSecret;
+  }
+  return headers;
+}
+
 function readBridgePayload(payload: unknown): BridgeAudio | undefined {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     return undefined;
@@ -52,32 +74,21 @@ export async function fetchBridgeAudio(
   spokenQuery: string,
   timeoutMs: number,
   fetchImpl: typeof fetch = fetch,
+  options: { bailar?: boolean } = {},
 ): Promise<BridgeAudioResult> {
   if (!bridge) return { ok: false, reason: "unconfigured" };
   if (!parseHttpsUrl(bridge.url)) return { ok: false, reason: "rejected" };
 
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-  };
-  if (bridge.token) {
-    headers.Authorization = `Bearer ${bridge.token}`;
-  }
-  if (bridge.cfAccessClientId) {
-    headers["CF-Access-Client-Id"] = bridge.cfAccessClientId;
-  }
-  if (bridge.cfAccessClientSecret) {
-    headers["CF-Access-Client-Secret"] = bridge.cfAccessClientSecret;
-  }
-
   const requestUrl = new URL(bridge.url);
   if (spokenQuery) requestUrl.searchParams.set("q", spokenQuery);
+  if (options.bailar) requestUrl.searchParams.set("bailar", "1");
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchImpl(requestUrl, {
       method: "GET",
-      headers,
+      headers: bridgeHeaders(bridge, false),
       redirect: "error",
       signal: controller.signal,
     });
@@ -94,4 +105,29 @@ export async function fetchBridgeAudio(
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function resumeBridgeAudio(
+  bridge: RobotBridgeConfig | undefined,
+  token: string | undefined,
+  offset: number,
+  timeoutMs: number,
+): Promise<
+  | { ok: true; url: string; token: string; offset: number }
+  | { ok: false }
+> {
+  const bridgeUrl = bridge?.url;
+  if (token && bridgeUrl && isAllowedBridgeAudioUrl(token, bridgeUrl)) {
+    return { ok: true, url: token, token, offset };
+  }
+  const fetched = await fetchBridgeAudio(bridge, "", timeoutMs);
+  if (fetched.ok) {
+    return {
+      ok: true,
+      url: fetched.audio.url,
+      token: fetched.audio.url,
+      offset,
+    };
+  }
+  return { ok: false };
 }

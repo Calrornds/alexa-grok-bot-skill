@@ -1052,6 +1052,7 @@ describe("CAL-1327 activity pause", () => {
             }),
           );
           expect(ended.json.response.shouldEndSession).toBe(true);
+          expect(ended.json.response.reprompt).toBeUndefined();
           expect(ended.json.sessionAttributes?.grokiActividadEspera).toBeUndefined();
           expect(
             actividadCalls(spy).some((call) => {

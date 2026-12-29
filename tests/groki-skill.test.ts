@@ -1699,4 +1699,246 @@ describe("CAL-1327 saved pause lookup", () => {
       },
     );
   });
+
+  it("an audio story deletes the saved pause", async () => {
+    let deleted = false;
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          const body = JSON.parse(String(init?.body)) as { accion: string };
+          if (body.accion === "borrar") deleted = true;
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ url: AUDIO, token: "" }), {
+          status: 200,
+        });
+      },
+      async () => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({
+            intentName: "GrokiCuentoIntent",
+            query: "pon un cuento",
+            deviceId: DEVICE,
+          }),
+        );
+        const json = (await res.json()) as {
+          response: { directives?: Array<{ type: string }> };
+        };
+        expect(json.response.directives?.[0]?.type).toBe("AudioPlayer.Play");
+        expect(deleted).toBe(true);
+      },
+    );
+  });
+
+  it("a failed delete does not change Resume, Stop, or Cancel of a saved pause", async () => {
+    const saved = {
+      tipo: "juego",
+      juego: "trivia",
+      turno: 0,
+      puntaje: 0,
+      pista: "0",
+    };
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          const body = JSON.parse(String(init?.body)) as { accion: string };
+          if (body.accion === "leer") {
+            return new Response(JSON.stringify({ ok: true, pausa: saved }), {
+              status: 200,
+            });
+          }
+          return new Response("nope", { status: 500 });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+      async () => {
+        const resumed = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({
+            intentName: "AMAZON.ResumeIntent",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(speechText(await resumed.json())).toBe("¿Qué animal dice miau?");
+        for (const intentName of ["AMAZON.StopIntent", "AMAZON.CancelIntent"]) {
+          const ended = await postPath(
+            "/alexa-groki",
+            grokiEnvelope({ intentName, deviceId: DEVICE }),
+          );
+          expect(speechText(await ended.json())).toMatch(/Puntaje: 0/);
+        }
+      },
+    );
+  });
+
+  it("Resume waits for a held delete, and Stop returns while the delete is held", async () => {
+    const saved = {
+      tipo: "juego",
+      juego: "trivia",
+      turno: 0,
+      puntaje: 0,
+      pista: "0",
+    };
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pending: Promise<unknown>[] = [];
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          const body = JSON.parse(String(init?.body)) as { accion: string };
+          if (body.accion === "leer") {
+            return new Response(JSON.stringify({ ok: true, pausa: saved }), {
+              status: 200,
+            });
+          }
+          if (body.accion === "borrar") {
+            await held;
+            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          }
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+      async () => {
+        let resumeDone = false;
+        const resumePromise = handleHttpRequest(
+          new Request("http://127.0.0.1/alexa-groki", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(
+              grokiEnvelope({
+                intentName: "AMAZON.ResumeIntent",
+                deviceId: DEVICE,
+              }),
+            ),
+          }),
+          testConfig(),
+          (promise) => {
+            pending.push(promise);
+          },
+        ).then((res) => {
+          resumeDone = true;
+          return res;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(resumeDone).toBe(false);
+        release?.();
+        const resumed = await resumePromise;
+        expect(speechText(await resumed.json())).toBe("¿Qué animal dice miau?");
+
+        release = undefined;
+        const heldAgain = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        const original = globalThis.fetch;
+        globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input) === PAUSA_URL) {
+            const body = JSON.parse(String(init?.body)) as { accion: string };
+            if (body.accion === "leer") {
+              return new Response(JSON.stringify({ ok: true, pausa: saved }), {
+                status: 200,
+              });
+            }
+            if (body.accion === "borrar") {
+              await heldAgain;
+              return new Response(JSON.stringify({ ok: true }), { status: 200 });
+            }
+          }
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }) as typeof fetch;
+        try {
+          const stopPending: Promise<unknown>[] = [];
+          const stopped = await handleHttpRequest(
+            new Request("http://127.0.0.1/alexa-groki", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(
+                grokiEnvelope({
+                  intentName: "AMAZON.StopIntent",
+                  deviceId: DEVICE,
+                }),
+              ),
+            }),
+            testConfig(),
+            (promise) => {
+              stopPending.push(promise);
+            },
+          );
+          expect(speechText(await stopped.json())).toMatch(/Puntaje: 0/);
+          expect(stopPending).toHaveLength(1);
+          release?.();
+          await Promise.all(stopPending);
+        } finally {
+          globalThis.fetch = original;
+        }
+      },
+    );
+  });
+
+  it("slow read, status, and audio still resume inside the request budget", async () => {
+    vi.useFakeTimers();
+    try {
+      await withFetch(
+        async (input, init) => {
+          const delay = (ms: number) =>
+            new Promise<void>((resolve, reject) => {
+              const timer = setTimeout(resolve, ms);
+              init?.signal?.addEventListener("abort", () => {
+                clearTimeout(timer);
+                reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+              });
+            });
+          if (String(input) === PAUSA_URL) {
+            const body = JSON.parse(String(init?.body)) as { accion: string };
+            if (body.accion === "leer") {
+              await delay(1000);
+              return new Response(
+                JSON.stringify({
+                  ok: true,
+                  pausa: { tipo: "actividad", espera: "respuesta" },
+                }),
+                { status: 200 },
+              );
+            }
+            await delay(200);
+            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          }
+          if (String(input).includes("/alexa/actividad")) {
+            await delay(2000);
+            return new Response(
+              JSON.stringify({
+                ok: true,
+                estado: "terminada",
+                decir: "La actividad terminó.",
+              }),
+              { status: 200 },
+            );
+          }
+          await delay(2000);
+          return new Response(JSON.stringify({ url: AUDIO, token: "" }), {
+            status: 200,
+          });
+        },
+        async () => {
+          const pending = postPath(
+            "/alexa-groki",
+            grokiEnvelope({
+              intentName: "AMAZON.ResumeIntent",
+              deviceId: DEVICE,
+            }),
+          );
+          await vi.advanceTimersByTimeAsync(6000);
+          const res = await pending;
+          const json = (await res.json()) as {
+            response: { directives?: Array<{ type: string }> };
+          };
+          expect(json.response.directives?.[0]?.type).toBe("AudioPlayer.Play");
+        },
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

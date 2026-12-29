@@ -153,9 +153,15 @@ If the bridge fails during a game, you hear the notice and the session stays ope
 
 Pause, stop, cancel, and resume on `/alexa-groki` look first at an open written story, then an open game, then an activity wait, and if nothing is open they read `POST /alexa/pausa` with `accion` `leer` and `aparato` equal to `context.System.device.deviceId`. That route uses the same authentication as `POST /alexa/accion`. The body does not add fields beyond `accion`, `aparato`, and, when saving, `pausa`.
 
-If a game or an activity wait is open and you say pause, the skill saves the state with `accion` `guardar` and closes the session. If it cannot save, it says «No pude guardar la pausa. Seguimos aquí. Di para para terminar.» and keeps the session open. Stop or cancel of an open game or activity closes that game or activity and deletes that device's pause. Resume of a saved game repeats the question, the clue, or «¿Seguimos?». Resume of a saved activity asks `accion` `estado`. If the activity is still open, it returns to the wait. If the state is not abierta, it deletes the pause and resumes the audio.
+If a game or an activity wait is open and you say pause, the skill saves the state with `accion` `guardar` and closes the session. If it cannot save, it says «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» and keeps the session open.
 
-Asking for a song, a story, a game, or an open activity deletes that device's pause. If opening the activity asks for the name, the pause stays until the activity is open. A failed delete does not block playback or the next step. Audio Player notices do not delete the pause. One device's pause is not read on another.
+If nothing is open and a pause is saved: Pause says «En pausa.» and leaves the pause. Stop or Cancel end the saved game with the score, or leave the saved activity, close the session, and delete the pause. Resume of a saved game waits for the pause delete and repeats the question, the clue, or «¿Seguimos?». Resume of a saved activity asks `accion` `estado`. If the activity is still open, it waits for the pause delete and returns to the wait. If the state is not abierta, it deletes the pause and resumes the audio.
+
+Stop or cancel of an open game or activity closes that game or activity and deletes that device's pause. If a turn ends the game, it also deletes the pause.
+
+Asking for a song, an audio story, a written story, a game, or an open activity deletes that device's pause. If opening the activity asks for the name, the pause stays until the activity is open. A failed delete does not block playback or the next step. Audio Player notices do not delete the pause. One device's pause is not read on another.
+
+Each Groki request has a 7.5 second budget. `POST /alexa/pausa` waits at most 1.5 seconds. Leave, status, open, and join use the smaller of `COS_WEBHOOK_TIMEOUT_MS` and the remaining budget. If the session stays open, the skill waits for the delete. If the session closes because of Stop, Cancel, or new audio, the delete may continue after the reply.
 
 ## Music station, Plan A
 
@@ -177,9 +183,9 @@ In the bots skill, asking for music does not add `bailar`. Groki's dance goes wi
 
 ## Audio controls
 
-Pause, stop, and cancel stop playback. Alexa says nothing.
+In the bots skill, pause, stop, and cancel stop playback. Alexa says nothing.
 
-In the Groki skill, if a game is open, stop closes the game with the score.
+In the Groki skill, if a written story, a game, or an activity wait is open, those orders follow that session. If nothing is open and a pause is saved, Pause says «En pausa.», and Stop or Cancel end what was saved. If there is no pause, they stop playback and Alexa says nothing. If a game is open, stop closes the game with the score.
 
 Resume uses the mark and the point where the audio was, if that mark is still an HTTPS URL on the same website as the bridge. If not, it asks the bridge for the URL again and resumes at that same point. If that also fails, Alexa says «No hay audio para reanudar.»
 

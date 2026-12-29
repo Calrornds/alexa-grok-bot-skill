@@ -781,4 +781,47 @@ describe("CAL-1327 written story pause", () => {
       },
     );
   });
+
+  it("a finished written story still deletes the saved pause", async () => {
+    await withFetch(
+      async (input) => {
+        if (String(input) === "https://bridge.example/alexa/pausa") {
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify(
+            cuentoOk({
+              texto: PARTE_2,
+              escuchar: false,
+              fin: true,
+              estado: "completo",
+            }),
+          ),
+          { status: 200 },
+        );
+      },
+      async (spy) => {
+        const { json } = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiCaptureIntent",
+            SearchQuery: "cuéntame un cuento de Nemo",
+            deviceId: "amzn1.ask.device.test-device",
+          }),
+        );
+        expect(json.sessionAttributes?.grokiCuentoSesion).toBeUndefined();
+        expect(json.response.shouldEndSession).toBe(true);
+        expect(
+          spy.mock.calls.some((call) => {
+            if (String(call[0]) !== "https://bridge.example/alexa/pausa") {
+              return false;
+            }
+            const body = JSON.parse(String((call[1] as RequestInit).body)) as {
+              accion: string;
+            };
+            return body.accion === "borrar";
+          }),
+        ).toBe(true);
+      },
+    );
+  });
 });

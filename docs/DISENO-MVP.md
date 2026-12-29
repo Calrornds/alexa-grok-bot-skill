@@ -153,9 +153,15 @@ Si el puente falla durante un juego, oyes el aviso y la sesión sigue abierta. U
 
 Pausa, parar, cancelar y reanudar en `/alexa-groki` miran primero un cuento escrito abierto, luego un juego abierto, luego una espera de actividad, y si no hay nada abierto leen `POST /alexa/pausa` con `accion` `leer` y `aparato` igual a `context.System.device.deviceId`. Esa ruta usa la misma autenticación que `POST /alexa/accion`. El cuerpo no añade campos fuera de `accion`, `aparato` y, al guardar, `pausa`.
 
-Si hay un juego o una espera de actividad y dices pausa, la skill guarda el estado con `accion` `guardar` y cierra la sesión. Si no puede guardar, dice «No pude guardar la pausa. Seguimos aquí. Di para para terminar.» y deja la sesión abierta. Parar o cancelar un juego o una actividad abierta cierra esa partida o esa actividad y borra la pausa de ese aparato. Reanudar un juego guardado repite la pregunta, la pista o «¿Seguimos?». Reanudar una actividad guardada pide `accion` `estado`. Si la actividad sigue abierta, vuelve a la espera. Si el estado no es abierta, borra la pausa y reanuda el audio.
+Si hay un juego o una espera de actividad y dices pausa, la skill guarda el estado con `accion` `guardar` y cierra la sesión. Si no puede guardar, dice «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» y deja la sesión abierta.
 
-Pedir una canción, un cuento, un juego o una actividad abierta borra la pausa de ese aparato. Si abrir la actividad pide el nombre, la pausa se queda hasta que la actividad quede abierta. Un fallo al borrar no impide reproducir ni seguir. Los avisos de Audio Player no borran la pausa. La pausa de un aparato no se lee en otro.
+Si no hay nada abierto y hay una pausa guardada: Pausa dice «En pausa.» y deja la pausa. Parar o Cancelar terminan el juego guardado con el puntaje, o salen de la actividad guardada, cierran la sesión y borran la pausa. Reanudar un juego guardado espera a borrar la pausa y repite la pregunta, la pista o «¿Seguimos?». Reanudar una actividad guardada pide `accion` `estado`. Si la actividad sigue abierta, espera a borrar la pausa y vuelve a la espera. Si el estado no es abierta, borra la pausa y reanuda el audio.
+
+Parar o cancelar un juego o una actividad abierta cierra esa partida o esa actividad y borra la pausa de ese aparato. Si un turno termina el juego, también borra la pausa.
+
+Pedir una canción, un cuento de audio, un cuento escrito, un juego o una actividad abierta borra la pausa de ese aparato. Si abrir la actividad pide el nombre, la pausa se queda hasta que la actividad quede abierta. Un fallo al borrar no impide reproducir ni seguir. Los avisos de Audio Player no borran la pausa. La pausa de un aparato no se lee en otro.
+
+Cada pedido de Groki tiene un presupuesto de 7,5 segundos. `POST /alexa/pausa` espera como máximo 1,5 segundos. Salir, estado, abrir y unirse usan el menor entre `COS_WEBHOOK_TIMEOUT_MS` y lo que queda del presupuesto. Si la sesión sigue abierta, la skill espera el borrado. Si la sesión cierra por Parar, Cancelar o audio nuevo, el borrado puede seguir después de la respuesta.
 
 ## Estación de música, Plan A
 
@@ -177,9 +183,9 @@ En la skill de bots, pedir música no añade `bailar`. El baile de Groki va con 
 
 ## Controles de audio
 
-Pausa, parar y cancelar detienen la reproducción. Alexa no dice nada.
+En la skill de bots, pausa, parar y cancelar detienen la reproducción. Alexa no dice nada.
 
-En la skill de Groki, si hay un juego abierto, parar cierra el juego con el puntaje.
+En la skill de Groki, si hay un cuento escrito, un juego o una espera de actividad abiertos, esas órdenes siguen esa sesión. Si no hay nada abierto y hay una pausa guardada, Pausa dice «En pausa.», y Parar o Cancelar terminan lo guardado. Si no hay pausa, detienen la reproducción y Alexa no dice nada. Si hay un juego abierto, parar cierra el juego con el puntaje.
 
 Reanudar usa la marca y el punto donde iba el audio, si esa marca sigue siendo una URL HTTPS del mismo sitio web que el puente. Si no, vuelve a pedir la URL al puente y retoma en ese mismo punto. Si tampoco puede, Alexa dice «No hay audio para reanudar.»
 

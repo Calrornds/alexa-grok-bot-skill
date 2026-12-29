@@ -748,7 +748,7 @@ describe("CAL-1327 game pause", () => {
           }),
         );
         expect(speechText(paused.json)).toBe(
-          "No pude guardar la pausa. Seguimos aquí. Di para para terminar.",
+          "No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.",
         );
         expect(paused.json.response.shouldEndSession).toBe(false);
         expect(paused.json.sessionAttributes?.juego).toBe("trivia");
@@ -768,7 +768,7 @@ describe("CAL-1327 game pause", () => {
           }),
         );
         expect(speechText(paused.json)).toBe(
-          "No pude guardar la pausa. Seguimos aquí. Di para para terminar.",
+          "No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.",
         );
         expect(paused.json.sessionAttributes?.juego).toBe("trivia");
         expect(spy.mock.calls.some((call) => String(call[0]) === PAUSA_URL)).toBe(
@@ -975,5 +975,69 @@ describe("CAL-1327 game pause", () => {
       });
       expect(store.savedFor(other)).toBeNull();
     });
+  });
+
+  it("ending trivia with para deletes a pause left after a failed start delete", async () => {
+    let saved: unknown = {
+      tipo: "juego",
+      juego: "trivia",
+      turno: 0,
+      puntaje: 0,
+      pista: "0",
+    };
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          const body = JSON.parse(String(init?.body)) as { accion: string };
+          if (body.accion === "borrar") {
+            if (saved) {
+              saved = null;
+              return new Response(JSON.stringify({ ok: true }), { status: 200 });
+            }
+            return new Response("nope", { status: 500 });
+          }
+          return new Response(JSON.stringify({ ok: true, pausa: saved }), {
+            status: 200,
+          });
+        }
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          juego?: string;
+          resultado?: string;
+        };
+        if (body.juego === "trivia") {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              juego: "trivia",
+              resultado: body.resultado,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+      async () => {
+        const start = await postGroki(
+          grokiEnvelope({ query: "juguemos trivia", deviceId: DEVICE }),
+        );
+        saved = {
+          tipo: "juego",
+          juego: "trivia",
+          turno: 0,
+          puntaje: 0,
+          pista: "0",
+        };
+        const ended = await postGroki(
+          grokiEnvelope({
+            query: "para",
+            attributes: start.json.sessionAttributes,
+            deviceId: DEVICE,
+          }),
+        );
+        expect(speechText(ended.json)).toMatch(/Puntaje:/);
+        expect(ended.json.response.shouldEndSession).toBe(true);
+        expect(saved).toBeNull();
+      },
+    );
   });
 });

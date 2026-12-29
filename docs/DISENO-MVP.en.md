@@ -1,6 +1,6 @@
 # MVP design: Alexa and Chief, with Linxis and Groki
 
-Updated design. Carlos, 2026-12-27, Lima.
+Updated design. Carlos, 2026-12-29, Lima.
 
 Fork of [debs-obrien/alexa-grok-bot-skill](https://github.com/debs-obrien/alexa-grok-bot-skill). This document describes the Cloudflare service and the private skills, as you install and use them.
 
@@ -15,7 +15,11 @@ Spanish twin: [DISENO-MVP.md](./DISENO-MVP.md). Quick start: [README.en.md](../R
 - [What you hear](#what-you-hear)
 - [Voice Monkey](#voice-monkey)
 - [Groki skill](#groki-skill)
+- [Groki written stories](#groki-written-stories)
+- [Notice and request to Groki](#notice-and-request-to-groki)
 - [Groki games](#groki-games)
+- [Shared activities](#shared-activities)
+- [Groki pause](#groki-pause)
 - [Music station, Plan A](#music-station-plan-a)
 - [Audio controls](#audio-controls)
 - [Music station, Plan B](#music-station-plan-b-fallback-outside-this-code)
@@ -30,7 +34,7 @@ Spanish twin: [DISENO-MVP.md](./DISENO-MVP.md). Quick start: [README.en.md](../R
 - Audio Player turned on in each skill, so the Echo can play audio.
 - This Cloudflare service.
 - Routines with a webhook, the address where the bot receives the notice, on Chief and, if you configure it, on Linxis. Other bots join when you set their webhook URL.
-- Robot bridge at `ROBOT_BRIDGE_URL`, if you will use music, Groki, or the games.
+- Robot bridge at `ROBOT_BRIDGE_URL`, if you will use music, Groki, the games, a notice, a request, an activity, a written story, or pause.
 - Immediate spoken acknowledgement in the bots skill. Voice Monkey may speak that acknowledgement when its three variables are set. Detail stays in chat.
 
 ## Launch phrases (Amazon)
@@ -49,6 +53,10 @@ Do not use «despierta»: Amazon does not offer it as a launch phrase. In the Gr
 - «Alexa, pide a Chief que ponga la música del robot»: music station
 - «Alexa, abre mi groki»: Groki skill
 - With the Groki skill open, «pon la música»: song with dance
+- With the Groki skill open, «pon un cuento de Nemo»: written story
+- With the Groki skill open, «dile a Groki que diga ya está la cena»: notice
+- With the Groki skill open, «pregúntale a Groki qué hora es»: request
+- With the Groki skill open, «actividad con Groki»: shared activity
 
 ## Routing
 
@@ -115,7 +123,9 @@ Help: `Pide una canción o un cuento, un control de Groki, hora de dormir, bueno
 
 If it is not understood: `No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego.`
 
-Songs: song phrases look up `ROBOT_BRIDGE_URL`, which must point at `GET /alexa/canciones`, with `q` and `bailar=1`. A story looks up the same URL without `bailar`. Resume also does not add `bailar`. The HTTPS and same-website rules do not change. If audio fails, you hear «No pude obtener el audio del puente.» or «Esa URL de audio no es válida.»
+Songs: song phrases look up `ROBOT_BRIDGE_URL`, which must point at `GET /alexa/canciones`, with `q` and `bailar=1`. «Pon un cuento» or «pon el cuento», without the written-story marks, looks up the same URL without `bailar`. Resume also does not add `bailar`. The HTTPS and same-website rules do not change. If audio fails, you hear «No pude obtener el audio del puente.» or «Esa URL de audio no es válida.»
+
+If you already pasted the Groki model, paste it again from `skill-package-groki/interactionModels/custom/es-ES.json` and click **Build Model**. Without that model, Alexa does not recognise a notice, a request, an activity, or the new story phrases.
 
 Control, sleep, wake, and mission use `POST /alexa/accion` on the same website as `ROBOT_BRIDGE_URL`, with `saludar`, `bailar`, `sentarse`, `foto`, `cara`, `dormir`, `despertar`, or `mision`. Sleep answers in a soft voice. Mission says «Atención. Modo misión espía activado.» and, in a low voice, «Groki entra en silencio.»
 
@@ -124,6 +134,41 @@ Bare «buenos días» in this skill wakes Groki.
 If Groki is not connected, you hear «Groki no está conectado.» If the bridge is not configured or fails, you hear «No pude hablar con Groki.»
 
 If you ask for a face the skill does not recognise, Alexa asks «¿Qué cara quieres que ponga Groki?»
+
+## Groki written stories
+
+Goal: hear a written story when the request names Nemo, Los Thitos, Phoebe, a short story, or princesses.
+
+With the skill open, say for example «pon un cuento de Nemo», «cuéntame un cuento de Los Thitos», «léeme un cuento de Phoebe», «un cuento cortito», or «pon un cuento de princesas». «reproduce un cuento…», «cuéntame un cuento…», «un cuento…», and «léeme un cuento…» also work when they carry those marks.
+
+The skill asks the bridge for the text with `POST /alexa/cuento`. Alexa reads what the bridge returns, keeps the microphone open, and waits for your answer or for silence. Then the story continues. If you say «repetir», «repite», «otra vez», or «de nuevo» together with those marks, it asks to repeat the story.
+
+«Pon un cuento» without those marks still asks for the audio.
+
+If you ask for help during the story, Alexa repeats the pause question. Pause, stop, or cancel pause the story. Resume continues it.
+
+If the story cannot be read, you hear «No pude leer el cuento.»
+
+You should hear the first part of the story and the question.
+
+Pending: this repository does not include the story text. What you hear comes from the bridge.
+
+## Notice and request to Groki
+
+Goal: send a notice or a free request to the bridge, without going through a bot.
+
+With the skill open:
+
+- Notice: «dile a Groki que diga…», «que Groki diga…», «avísale a Groki que…», or «manda un aviso a Groki…»
+- Request: «pregúntale a Groki…» or «pídele a Groki…»
+
+The skill sends the text to `POST /alexa/pedido`. If the bridge accepts it, you hear «Listo, se lo paso a Groki.» If it blocks it, you hear «Eso no se puede pedir por Alexa.»
+
+If the notice or the request arrives empty, you hear «Repite el aviso.» or «Repite el pedido.» and the microphone stays open. If the text is longer than 240 characters, you hear «Eso es muy largo para mandarlo a Groki.» If many arrive in a row, you hear «Groki recibió muchos pedidos seguidos. Prueba en un momento.»
+
+If a game or an activity wait is open, a notice or a request is still sent. If the send closes the session, that game or that wait does not continue on the Echo.
+
+You should hear «Listo, se lo paso a Groki.»
 
 ## Groki games
 
@@ -149,19 +194,50 @@ Treasure: three clues, in this order: something blue, a toy, something red. When
 
 If the bridge fails during a game, you hear the notice and the session stays open. A game in the bots skill does not start: that request goes to Chief.
 
+During a game, «soy…», «respondo…», or «abre la actividad» do not open the activity. They stay in the game.
+
+## Shared activities
+
+Goal: open an activity with Groki, join, answer, and leave, with the session open while the bridge waits.
+
+With the skill open:
+
+1. Say «actividad con Groki», «sigamos la actividad», or «abre la actividad».
+2. Alexa speaks what the bridge answers. If it waits for an answer, it adds «Di respondo y luego tu respuesta.»
+3. If it asks for the name, it adds «Di soy y luego tu nombre.» Say «soy…», «me llamo…», «súmate a la actividad…», or «une a … a la actividad».
+4. To answer, say «respondo…», «la respuesta es…», or «yo digo…».
+5. Say «cómo va la actividad» or «a quién le toca en la actividad» to hear the status.
+6. Say «sal de la actividad», «salir de la actividad», or «deja la actividad» to leave.
+
+If you try to answer without opening the activity, you hear «Primero hay que abrir la actividad.» If the name or the answer arrives empty or too long, you hear «Repite el nombre.» or «Repite la respuesta.» The name allows up to 30 characters. The answer allows up to 240.
+
+While it waits, asking for help or saying something that is not understood repeats «Di respondo…» or «Di soy…».
+
+The skill uses `POST /alexa/actividad`. What Groki says on each turn comes from the bridge.
+
+You should hear what the bridge says. If it waits, you should hear «Di respondo y luego tu respuesta.» or «Di soy y luego tu nombre.»
+
+Pending: this repository does not include the activity text. What you hear comes from the bridge.
+
 ## Groki pause
 
-Pause, stop, cancel, and resume on `/alexa-groki` look first at an open written story, then an open game, then an activity wait, and if nothing is open they read `POST /alexa/pausa` with `accion` `leer` and `aparato` equal to `context.System.device.deviceId`. That route uses the same authentication as `POST /alexa/accion`. The body does not add fields beyond `accion`, `aparato`, and, when saving, `pausa`.
+Goal: pause a game or an activity and continue later, or pause a written story.
 
-If a game or an activity wait is open and you say pause, the skill saves the state with `accion` `guardar` and closes the session. If it cannot save, it says «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» and keeps the session open.
+Pause, stop, cancel, and resume look first at an open written story, then a game, then an activity wait. If nothing is open, they look for a pause saved for this Echo on `POST /alexa/pausa`.
 
-If nothing is open and a pause is saved: Pause says «En pausa.» and leaves the pause. Stop or Cancel end the saved game with the score, or leave the saved activity, close the session, and delete the pause. Resume of a saved game waits for the pause delete and repeats the question, the clue, or «¿Seguimos?». Resume of a saved activity asks `accion` `estado`. If the activity is still open, it waits for the pause delete and returns to the wait. If the state is not abierta, it deletes the pause and resumes the audio.
+During a written story, pause, stop, or cancel pause the story. Resume continues it.
 
-Stop or cancel of an open game or activity closes that game or activity and deletes that device's pause. If a turn ends the game, it also deletes the pause.
+During a game or an activity wait, say pause. If it is saved, you hear «En pausa.» and the session closes. If it cannot be saved, you hear «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» and you stay there.
 
-Asking for a song, an audio story, a written story, a game, or an open activity deletes that device's pause. If opening the activity asks for the name, the pause stays until the activity is open. A failed delete does not block playback or the next step. Audio Player notices do not delete the pause. One device's pause is not read on another.
+If nothing is open and a pause is saved: pause says «En pausa.» Stop or cancel end the saved game with the score, or leave the saved activity. Resume of a saved game repeats the question, the clue, or «¿Seguimos?». Resume of a saved activity returns to the wait if the activity is still open. If it is no longer open, it resumes the audio.
 
-Each Groki request has a 7.5 second budget. `POST /alexa/pausa` waits at most 1.5 seconds. Leave, status, open, and join use the smaller of `COS_WEBHOOK_TIMEOUT_MS` and the remaining budget. If the session stays open, the skill waits for the delete. If the session closes because of Stop, Cancel, or new audio, the delete may continue after the reply.
+Stop or cancel of an open game close the game with the score. Stop or cancel of an open activity leave that activity.
+
+Asking for a song, a story, a game, or an open activity deletes that Echo's pause. If opening the activity needs the name, the pause stays until the activity is open. One Echo's pause is not read on another.
+
+If there is no story, game, activity, or pause, pause, stop, and cancel stop the audio and Alexa says nothing. Resume continues the audio. If there is nothing to resume, you hear «No hay audio para reanudar.»
+
+You should hear «En pausa.» when you pause a game or an activity, and the question or the wait when you resume.
 
 ## Music station, Plan A
 
@@ -215,6 +291,8 @@ An old phone at home receives bridge audio over the internet and passes it to th
     You should hear: «¡Listo, Groki te saluda!»
 12. Say «juguemos trivia».
     You should hear: «Concurso de trivia.» and the first question. Say «para» to close. You should hear the score.
+13. With the Groki skill open, say «dile a Groki que diga hola».
+    You should hear: «Listo, se lo paso a Groki.»
 
 ## Out of the MVP
 
@@ -229,6 +307,6 @@ An old phone at home receives bridge audio over the internet and passes it to th
 
 This repository does not include the robot bridge. Playback on the Echo works only if that service answers at `ROBOT_BRIDGE_URL` (`GET /alexa/canciones`) with an HTTPS URL on the same website.
 
-Groki controls, routines, games, and pause work only if that same bridge handles `POST /alexa/accion`, `POST /alexa/juego`, `POST /alexa/tesoro`, `POST /alexa/actividad`, and `POST /alexa/pausa`.
+Groki controls, routines, games, notices, requests, activities, written stories, and pause work only if that same bridge handles `POST /alexa/accion`, `POST /alexa/pedido`, `POST /alexa/juego`, `POST /alexa/tesoro`, `POST /alexa/actividad`, `POST /alexa/cuento`, and `POST /alexa/pausa`.
 
 The Groki package in this repository only includes the `es-ES` model.

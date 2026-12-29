@@ -1,6 +1,6 @@
 # Diseño MVP: Alexa y Chief, con Linxis y Groki
 
-Diseño actualizado. Carlos, 2026-12-27, Lima.
+Diseño actualizado. Carlos, 2026-12-29, Lima.
 
 Fork de [debs-obrien/alexa-grok-bot-skill](https://github.com/debs-obrien/alexa-grok-bot-skill). Este documento describe el servicio en Cloudflare y las skills privadas, tal como se instalan y se usan.
 
@@ -15,7 +15,11 @@ Versión en inglés: [DISENO-MVP.en.md](./DISENO-MVP.en.md). Inicio rápido: [RE
 - [Lo hablado](#lo-hablado)
 - [Voice Monkey](#voice-monkey)
 - [Skill de Groki](#skill-de-groki)
+- [Cuentos escritos de Groki](#cuentos-escritos-de-groki)
+- [Aviso y pedido a Groki](#aviso-y-pedido-a-groki)
 - [Juegos de Groki](#juegos-de-groki)
+- [Actividades compartidas](#actividades-compartidas)
+- [Pausa de Groki](#pausa-de-groki)
 - [Estación de música, Plan A](#estación-de-música-plan-a)
 - [Controles de audio](#controles-de-audio)
 - [Estación de música, Plan B](#estación-de-música-plan-b-respaldo-fuera-de-este-código)
@@ -30,7 +34,7 @@ Versión en inglés: [DISENO-MVP.en.md](./DISENO-MVP.en.md). Inicio rápido: [RE
 - Audio Player activado en cada skill, para que el Echo reproduzca audio.
 - Este servicio en Cloudflare.
 - Rutinas con webhook, la dirección a la que el bot recibe el aviso, en Chief y, si lo configuras, en Linxis. Otros bots entran cuando pones su URL de webhook.
-- Puente del robot en `ROBOT_BRIDGE_URL`, si vas a usar música, Groki o los juegos.
+- Puente del robot en `ROBOT_BRIDGE_URL`, si vas a usar música, Groki, los juegos, el aviso, el pedido, la actividad, el cuento escrito o la pausa.
 - Acuse hablado inmediato en la skill de bots. Voice Monkey puede leer ese acuse si sus tres variables están configuradas. El detalle queda en el chat.
 
 ## Frases de lanzamiento (Amazon)
@@ -49,6 +53,10 @@ No uses «despierta»: Amazon no la ofrece como frase de lanzamiento. En la skil
 - «Alexa, pide a Chief que ponga la música del robot»: estación de música
 - «Alexa, abre mi groki»: skill de Groki
 - Con la skill de Groki abierta, «pon la música»: canción con baile
+- Con la skill de Groki abierta, «pon un cuento de Nemo»: cuento escrito
+- Con la skill de Groki abierta, «dile a Groki que diga ya está la cena»: aviso
+- Con la skill de Groki abierta, «pregúntale a Groki qué hora es»: pedido
+- Con la skill de Groki abierta, «actividad con Groki»: actividad compartida
 
 ## Enrutado
 
@@ -115,7 +123,9 @@ Ayuda: `Pide una canción o un cuento, un control de Groki, hora de dormir, buen
 
 Si no se entiende: `No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego.`
 
-Canciones: las frases de canción consultan `ROBOT_BRIDGE_URL`, que tiene que apuntar a `GET /alexa/canciones`, con `q` y `bailar=1`. Un cuento consulta la misma URL sin `bailar`. Reanudar tampoco añade `bailar`. Las reglas de HTTPS y mismo sitio web no cambian. Si el audio falla, oyes «No pude obtener el audio del puente.» o «Esa URL de audio no es válida.»
+Canciones: las frases de canción consultan `ROBOT_BRIDGE_URL`, que tiene que apuntar a `GET /alexa/canciones`, con `q` y `bailar=1`. «Pon un cuento» o «pon el cuento», sin las marcas del cuento escrito, consulta la misma URL sin `bailar`. Reanudar tampoco añade `bailar`. Las reglas de HTTPS y mismo sitio web no cambian. Si el audio falla, oyes «No pude obtener el audio del puente.» o «Esa URL de audio no es válida.»
+
+Si ya habías pegado el modelo de Groki, pégalo otra vez desde `skill-package-groki/interactionModels/custom/es-ES.json` y pulsa **Build Model**. Sin ese modelo, Alexa no reconoce el aviso, el pedido, la actividad ni las frases nuevas de cuento.
 
 Control, dormir, despertar y misión usan `POST /alexa/accion` en el mismo sitio web que `ROBOT_BRIDGE_URL`, con `saludar`, `bailar`, `sentarse`, `foto`, `cara`, `dormir`, `despertar` o `mision`. Dormir responde en voz suave. Misión dice «Atención. Modo misión espía activado.» y, en voz baja, «Groki entra en silencio.»
 
@@ -124,6 +134,41 @@ Control, dormir, despertar y misión usan `POST /alexa/accion` en el mismo sitio
 Si Groki no está conectado, oyes «Groki no está conectado.» Si el puente no está configurado o falla, oyes «No pude hablar con Groki.»
 
 Si pides una cara que la skill no reconoce, Alexa pregunta «¿Qué cara quieres que ponga Groki?»
+
+## Cuentos escritos de Groki
+
+Objetivo: oír un cuento escrito cuando el pedido nombra a Nemo, Los Thitos, Phoebe, uno cortito o princesas.
+
+Con la skill abierta, di por ejemplo «pon un cuento de Nemo», «cuéntame un cuento de Los Thitos», «léeme un cuento de Phoebe», «un cuento cortito» o «pon un cuento de princesas». También valen «reproduce un cuento…», «cuéntame un cuento…», «un cuento…» y «léeme un cuento…» si llevan esas marcas.
+
+La skill pide el texto al puente con `POST /alexa/cuento`. Alexa lee lo que devuelve el puente, deja el micrófono abierto y espera tu respuesta o el silencio. Después sigue el cuento. Si dices «repetir», «repite», «otra vez» o «de nuevo» junto con esas marcas, pide repetir el cuento.
+
+«Pon un cuento» sin esas marcas sigue pidiendo el audio.
+
+Si pides ayuda durante el cuento, Alexa repite la pregunta de pausa. Pausa, para o cancela pausan el cuento. Reanudar lo sigue.
+
+Si no se puede leer el cuento, oyes «No pude leer el cuento.»
+
+Deberías oír la primera parte del cuento y la pregunta.
+
+Pendiente: este repositorio no incluye el texto del cuento. Lo que oyes lo entrega el puente.
+
+## Aviso y pedido a Groki
+
+Objetivo: mandar un aviso o un pedido libre al puente, sin pasar por un bot.
+
+Con la skill abierta:
+
+- Aviso: «dile a Groki que diga…», «que Groki diga…», «avísale a Groki que…» o «manda un aviso a Groki…»
+- Pedido: «pregúntale a Groki…» o «pídele a Groki…»
+
+La skill envía el texto a `POST /alexa/pedido`. Si el puente lo acepta, oyes «Listo, se lo paso a Groki.» Si lo bloquea, oyes «Eso no se puede pedir por Alexa.»
+
+Si el aviso o el pedido llega vacío, oyes «Repite el aviso.» o «Repite el pedido.» y el micrófono sigue abierto. Si el texto pasa de 240 caracteres, oyes «Eso es muy largo para mandarlo a Groki.» Si llegan muchos seguidos, oyes «Groki recibió muchos pedidos seguidos. Prueba en un momento.»
+
+Si hay un juego o una actividad en espera, un aviso o un pedido se envía igual. Si el envío cierra la sesión, esa partida o esa espera no sigue en el Echo.
+
+Deberías oír «Listo, se lo paso a Groki.»
 
 ## Juegos de Groki
 
@@ -149,19 +194,50 @@ Tesoro: tres pistas, en este orden: algo azul, un juguete, algo rojo. Cuando dic
 
 Si el puente falla durante un juego, oyes el aviso y la sesión sigue abierta. Un juego en la skill de bots no empieza: ese pedido va a Chief.
 
+Durante un juego, «soy…», «respondo…» o «abre la actividad» no abren la actividad. Siguen en el juego.
+
+## Actividades compartidas
+
+Objetivo: abrir una actividad con Groki, sumarte, responder y salir, con la sesión abierta cuando el puente espera.
+
+Con la skill abierta:
+
+1. Di «actividad con Groki», «sigamos la actividad» o «abre la actividad».
+2. Alexa dice lo que responde el puente. Si espera una respuesta, añade «Di respondo y luego tu respuesta.»
+3. Si pide el nombre, añade «Di soy y luego tu nombre.» Di «soy…», «me llamo…», «súmate a la actividad…» o «une a … a la actividad».
+4. Para responder, di «respondo…», «la respuesta es…» o «yo digo…».
+5. Di «cómo va la actividad» o «a quién le toca en la actividad» para oír el estado.
+6. Di «sal de la actividad», «salir de la actividad» o «deja la actividad» para salir.
+
+Si intentas responder sin abrir la actividad, oyes «Primero hay que abrir la actividad.» Si el nombre o la respuesta llega vacío o demasiado largo, oyes «Repite el nombre.» o «Repite la respuesta.» El nombre admite hasta 30 caracteres. La respuesta admite hasta 240.
+
+Mientras espera, pedir ayuda o decir algo que no se entiende repite «Di respondo…» o «Di soy…».
+
+La skill usa `POST /alexa/actividad`. Lo que dice Groki en cada turno lo entrega el puente.
+
+Deberías oír lo que dice el puente. Si espera, deberías oír «Di respondo y luego tu respuesta.» o «Di soy y luego tu nombre.»
+
+Pendiente: este repositorio no incluye el texto de la actividad. Lo que oyes lo entrega el puente.
+
 ## Pausa de Groki
 
-Pausa, parar, cancelar y reanudar en `/alexa-groki` miran primero un cuento escrito abierto, luego un juego abierto, luego una espera de actividad, y si no hay nada abierto leen `POST /alexa/pausa` con `accion` `leer` y `aparato` igual a `context.System.device.deviceId`. Esa ruta usa la misma autenticación que `POST /alexa/accion`. El cuerpo no añade campos fuera de `accion`, `aparato` y, al guardar, `pausa`.
+Objetivo: pausar un juego o una actividad y seguir después, o pausar un cuento escrito.
 
-Si hay un juego o una espera de actividad y dices pausa, la skill guarda el estado con `accion` `guardar` y cierra la sesión. Si no puede guardar, dice «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» y deja la sesión abierta.
+Pausa, para, cancela y reanuda miran primero un cuento escrito abierto, luego un juego, luego una actividad en espera. Si no hay nada abierto, miran si este Echo tiene una pausa guardada en `POST /alexa/pausa`.
 
-Si no hay nada abierto y hay una pausa guardada: Pausa dice «En pausa.» y deja la pausa. Parar o Cancelar terminan el juego guardado con el puntaje, o salen de la actividad guardada, cierran la sesión y borran la pausa. Reanudar un juego guardado espera a borrar la pausa y repite la pregunta, la pista o «¿Seguimos?». Reanudar una actividad guardada pide `accion` `estado`. Si la actividad sigue abierta, espera a borrar la pausa y vuelve a la espera. Si el estado no es abierta, borra la pausa y reanuda el audio.
+Durante un cuento escrito, pausa, para o cancela pausan el cuento. Reanudar lo sigue.
 
-Parar o cancelar un juego o una actividad abierta cierra esa partida o esa actividad y borra la pausa de ese aparato. Si un turno termina el juego, también borra la pausa.
+Durante un juego o una actividad en espera, di pausa. Si se guarda, oyes «En pausa.» y la sesión se cierra. Si no se puede guardar, oyes «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» y sigues ahí.
 
-Pedir una canción, un cuento de audio, un cuento escrito, un juego o una actividad abierta borra la pausa de ese aparato. Si abrir la actividad pide el nombre, la pausa se queda hasta que la actividad quede abierta. Un fallo al borrar no impide reproducir ni seguir. Los avisos de Audio Player no borran la pausa. La pausa de un aparato no se lee en otro.
+Si no hay nada abierto y hay una pausa guardada: pausa dice «En pausa.» Para o cancela terminan el juego guardado con el puntaje, o salen de la actividad guardada. Reanudar un juego guardado repite la pregunta, la pista o «¿Seguimos?». Reanudar una actividad guardada vuelve a la espera si la actividad sigue abierta. Si ya no está abierta, reanuda el audio.
 
-Cada pedido de Groki tiene un presupuesto de 7,5 segundos. `POST /alexa/pausa` espera como máximo 1,5 segundos. Salir, estado, abrir y unirse usan el menor entre `COS_WEBHOOK_TIMEOUT_MS` y lo que queda del presupuesto. Si la sesión sigue abierta, la skill espera el borrado. Si la sesión cierra por Parar, Cancelar o audio nuevo, el borrado puede seguir después de la respuesta.
+Para o cancela un juego abierto cierran el juego con el puntaje. Para o cancela una actividad abierta salen de esa actividad.
+
+Pedir una canción, un cuento, un juego o una actividad abierta borra la pausa de ese Echo. Si al abrir la actividad hace falta el nombre, la pausa se queda hasta que la actividad quede abierta. La pausa de un Echo no se lee en otro.
+
+Si no hay cuento, juego, actividad ni pausa, pausa, para y cancela detienen el audio y Alexa no dice nada. Reanudar sigue el audio. Si no hay nada que reanudar, oyes «No hay audio para reanudar.»
+
+Deberías oír «En pausa.» al pausar un juego o una actividad, y la pregunta o la espera al reanudar.
 
 ## Estación de música, Plan A
 
@@ -215,6 +291,8 @@ Un celular viejo en casa recibe el audio del puente por internet y lo pasa al Ec
     Deberías oír: «¡Listo, Groki te saluda!»
 12. Di «juguemos trivia».
     Deberías oír: «Concurso de trivia.» y la primera pregunta. Di «para» para cerrar. Deberías oír el puntaje.
+13. Con la skill de Groki abierta, di «dile a Groki que diga hola».
+    Deberías oír: «Listo, se lo paso a Groki.»
 
 ## Fuera del MVP
 
@@ -229,6 +307,6 @@ Un celular viejo en casa recibe el audio del puente por internet y lo pasa al Ec
 
 Este repositorio no incluye el puente del robot. La reproducción en el Echo solo funciona si ese servicio responde en `ROBOT_BRIDGE_URL` (`GET /alexa/canciones`) con una URL HTTPS del mismo sitio web.
 
-Los controles, las rutinas, los juegos y la pausa de Groki solo funcionan si ese mismo puente atiende `POST /alexa/accion`, `POST /alexa/juego`, `POST /alexa/tesoro`, `POST /alexa/actividad` y `POST /alexa/pausa`.
+Los controles, las rutinas, los juegos, el aviso, el pedido, la actividad, el cuento escrito y la pausa de Groki solo funcionan si ese mismo puente atiende `POST /alexa/accion`, `POST /alexa/pedido`, `POST /alexa/juego`, `POST /alexa/tesoro`, `POST /alexa/actividad`, `POST /alexa/cuento` y `POST /alexa/pausa`.
 
 El paquete de Groki en este repositorio solo trae el modelo `es-ES`.

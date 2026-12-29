@@ -2,7 +2,7 @@
 
 Talk to your bots from an Amazon Echo. Say "Alexa, dile a Chief qué hay para hoy". Alexa answers "Listo, Chief ya está en eso." The detail arrives later in the bot chat.
 
-This guide is for you if you install or use the Cloudflare service and an Echo. The same service serves two private skills. The bots skill uses the invocation name **Chief** and the `/alexa` path. By default the request goes to Chief. You reach Linxis with the spoken prefix `que Linxis:` or `que Lingxis:`. The Groki skill uses the invocation name **mi groki** and the `/alexa-groki` path. That skill talks only to the Groki bridge: songs with dance, controls, sleep, wake, mission, and turn-based games. It does not wake bots.
+This guide is for you if you install or use the Cloudflare service and an Echo. The same service serves two private skills. The bots skill uses the invocation name **Chief** and the `/alexa` path. By default the request goes to Chief. You reach Linxis with the spoken prefix `que Linxis:` or `que Lingxis:`. The Groki skill uses the invocation name **mi groki** and the `/alexa-groki` path. That skill talks only to the Groki bridge: songs with dance, stories, controls, sleep, wake, mission, notices, requests, shared activities, and turn-based games. You can pause a game or an activity and continue later. It does not wake bots.
 
 Spanish version: [README.md](./README.md). Spoken examples stay in Spanish because that is what you say to Alexa. In the bots skill, the Echo still speaks Spanish even when the skill locale is English. The Groki package in this repository only includes `es-ES`.
 
@@ -107,6 +107,8 @@ If you ask for help, you hear how to ask for a song or a story, a control, bedti
 
 If the phrase is not understood, you hear "No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego."
 
+If you already built this skill, paste the model from `skill-package-groki/interactionModels/custom/es-ES.json` again and click **Build Model**. Without that model, Alexa does not recognise a notice, a request, an activity, or the new story phrases.
+
 This skill does not call any bot webhook. If you say a Chief request, Alexa does not send it to Chief.
 
 ### Songs and stories
@@ -115,11 +117,18 @@ With the skill open:
 
 1. Say "pon la canción…", "pon mi última canción", "pon la música", "pon música", or "pon una canción de Groki".
 2. The Echo asks the bridge for the audio and plays it. For a song, the service also asks Groki to dance.
-3. Say "pon un cuento" or "pon el cuento" if you want a story. A story does not ask for dance.
+3. Say "pon un cuento" or "pon el cuento" if you want a story. A story does not ask for dance. That request still asks the bridge for the audio.
+4. If you ask for a story about Nemo, Los Thitos, Phoebe, a short one, or princesses, Alexa reads the written story. For example: "pon un cuento de Nemo", "cuéntame un cuento de Los Thitos", "léeme un cuento de Phoebe", "un cuento cortito", or "pon un cuento de princesas".
+5. Alexa reads what the bridge returns, keeps the microphone open, and waits for your answer or for silence. Then the story continues. If you say "repetir", "repite", "otra vez", or "de nuevo" together with those marks, it asks to repeat the story.
+6. If you ask for help during the story, Alexa repeats the question. Pause, stop, or cancel pause the story. Resume continues it.
 
-Pause, stop, cancel, or resume with the usual Alexa controls. Resume does not ask for dance.
+Pause, stop, cancel, or resume the audio with the usual Alexa controls. Resume does not ask for dance. If a game or an activity is open, those controls follow what is open.
 
-If the bridge does not answer, you hear "No pude obtener el audio del puente." If the URL is not HTTPS or is not on the same website as the bridge, you hear "Esa URL de audio no es válida."
+If the bridge does not answer the audio, you hear "No pude obtener el audio del puente." If the URL is not HTTPS or is not on the same website as the bridge, you hear "Esa URL de audio no es válida." If the written story cannot be read, you hear "No pude leer el cuento."
+
+You should hear the song or the story on the Echo. In a written story, you should hear the first part and the question.
+
+Pending: this repository does not include the written story text. What you hear comes from the bridge.
 
 ### Controls, sleep, wake, and mission
 
@@ -138,6 +147,21 @@ Bare "buenos días", in this skill, wakes Groki. In the bots skill, "buenos día
 
 If Groki is not connected, you hear "Groki no está conectado." If the bridge is not configured or fails, you hear "No pude hablar con Groki."
 
+### Notice and request
+
+With the skill open:
+
+1. Say "dile a Groki que diga…", "que Groki diga…", "avísale a Groki que…", or "manda un aviso a Groki…".
+2. Say "pregúntale a Groki…" or "pídele a Groki…" for a request.
+3. If Groki accepts it, you hear "Listo, se lo paso a Groki."
+4. If it cannot be asked through Alexa, you hear "Eso no se puede pedir por Alexa."
+
+If the notice or the request arrives empty, you hear "Repite el aviso." or "Repite el pedido." If the text is too long, you hear "Eso es muy largo para mandarlo a Groki." If many arrive in a row, you hear "Groki recibió muchos pedidos seguidos. Prueba en un momento."
+
+If a game or an activity wait is open, a notice or a request is still sent. If the send closes the session, that game or that wait does not continue on the Echo.
+
+You should hear "Listo, se lo paso a Groki." after an accepted notice or request.
+
 ### Turn-based games
 
 Games exist only in the Groki skill. Alexa keeps the session open. What you say next counts as the turn answer.
@@ -153,6 +177,10 @@ To start, with the skill open:
 If you ask for help during a game, Alexa repeats the rules and the game continues.
 
 If Groki is not connected or the bridge fails during a game, you hear the notice and the session stays open.
+
+During a game, "soy…", "respondo…", or "abre la actividad" do not open the activity. They stay in the game.
+
+To pause the game, say pause. If it is saved, you hear "En pausa." Then you can open the skill again and say resume. Alexa repeats the question, the clue, or "¿Seguimos?"
 
 #### Simon says
 
@@ -194,7 +222,41 @@ The skill accepts capitals, accents, and some variants, for example "el gato" or
 
 If you say something other than "listo", Alexa repeats "Cuando lo tengas, di listo." and the clue.
 
-Pending: this repository does not include the robot bridge. Songs, controls, and games work only if that service answers at `ROBOT_BRIDGE_URL`.
+### Shared activities
+
+With the skill open:
+
+1. Say "actividad con Groki", "sigamos la actividad", or "abre la actividad".
+2. Alexa speaks what the bridge answers. If it waits for an answer, it adds "Di respondo y luego tu respuesta."
+3. If it asks for the name, it adds "Di soy y luego tu nombre." Say "soy…", "me llamo…", "súmate a la actividad…", or "une a … a la actividad".
+4. To answer, say "respondo…", "la respuesta es…", or "yo digo…".
+5. Say "cómo va la actividad" or "a quién le toca en la actividad" to hear the status.
+6. Say "sal de la actividad", "salir de la actividad", or "deja la actividad" to leave.
+
+If you try to answer without opening the activity, you hear "Primero hay que abrir la actividad." If the name or the answer arrives empty or too long, you hear "Repite el nombre." or "Repite la respuesta."
+
+While it waits, asking for help or saying something that is not understood repeats "Di respondo…" or "Di soy…".
+
+To pause the activity, say pause. If it is saved, you hear "En pausa." Resume returns to the wait if the activity is still open.
+
+You should hear what the bridge says. If it waits, you should hear "Di respondo y luego tu respuesta." or "Di soy y luego tu nombre."
+
+Pending: this repository does not include the activity text. What you hear comes from the bridge.
+
+### Pause and resume
+
+1. During a game or an activity, say pause. If it is saved, you hear "En pausa."
+2. If it cannot be saved, you hear "No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar."
+3. Open the skill again and say resume. In a game, Alexa repeats the question, the clue, or "¿Seguimos?" In an activity, it returns to the wait if the activity is still open.
+4. Say stop or cancel to end what was saved. In a game you hear the score.
+
+During a written story, pause, stop, or cancel pause the story. Resume continues it.
+
+If there is no story, game, or activity, pause, stop, and cancel stop the audio.
+
+You should hear "En pausa." when you pause a game or an activity, and the question or the wait when you resume.
+
+Pending: this repository does not include the robot bridge. Songs, controls, games, notices, requests, activities, written stories, and pause work only if that service answers at `ROBOT_BRIDGE_URL`.
 
 ## Robot audio
 

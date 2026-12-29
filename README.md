@@ -2,7 +2,7 @@
 
 Habla con tus bots desde un Amazon Echo. Di «Alexa, dile a Chief qué hay para hoy». Alexa responde «Listo, Chief ya está en eso.» El detalle llega después al chat del bot.
 
-Esta guía es para ti si instalas o usas el servicio en Cloudflare y un Echo. El mismo servicio atiende dos skills privadas. La skill de bots usa la invocación **Chief** y la ruta `/alexa`. Por defecto el pedido va a Chief. Linxis se alcanza con el prefijo hablado `que Linxis:` o `que Lingxis:`. La skill de Groki usa la invocación **mi groki** y la ruta `/alexa-groki`. Esa skill habla solo con el puente de Groki: canciones con baile, controles, dormir, despertar, misión y juegos por turnos. No despierta bots.
+Esta guía es para ti si instalas o usas el servicio en Cloudflare y un Echo. El mismo servicio atiende dos skills privadas. La skill de bots usa la invocación **Chief** y la ruta `/alexa`. Por defecto el pedido va a Chief. Linxis se alcanza con el prefijo hablado `que Linxis:` o `que Lingxis:`. La skill de Groki usa la invocación **mi groki** y la ruta `/alexa-groki`. Esa skill habla solo con el puente de Groki: canciones con baile, cuentos, controles, dormir, despertar, misión, aviso, pedido, actividades compartidas y juegos por turnos. Puedes pausar un juego o una actividad y seguir después. No despierta bots.
 
 Versión en inglés: [README.en.md](./README.en.md).
 
@@ -107,6 +107,8 @@ Si pides ayuda, oyes cómo pedir una canción o un cuento, un control, hora de d
 
 Si la frase no se entiende, oyes «No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego.»
 
+Si ya habías creado esta skill, pega otra vez el modelo de `skill-package-groki/interactionModels/custom/es-ES.json` y pulsa **Build Model**. Sin ese modelo, Alexa no reconoce el aviso, el pedido, la actividad ni las frases nuevas de cuento.
+
 Esta skill no llama al webhook de ningún bot. Si dices un pedido de Chief, Alexa no lo envía a Chief.
 
 ### Canciones y cuentos
@@ -116,11 +118,18 @@ Con la skill abierta:
 1. Di «pon la canción…», «pon mi última canción», «pon la música», «pon música» o «pon una canción de Groki».
 2. El Echo pide el audio al puente y lo reproduce. En una canción, el servicio pide también que Groki baile.
 3. Di «pon un cuento» o «pon el cuento» si quieres un cuento. El cuento no pide baile. Ese pedido sigue pidiendo el audio al puente.
-4. Si pides un cuento de Nemo, de Los Thitos, de Phoebe, uno cortito o uno de princesas, Alexa lee el respaldo escrito con `POST /alexa/cuento`. Dice la primera parte y la pregunta de pausa, deja el micrófono abierto, y después de tu respuesta o del silencio sigue el cuento. «Pon un cuento» sin esas marcas sigue el audio.
+4. Si pides un cuento de Nemo, de Los Thitos, de Phoebe, uno cortito o uno de princesas, Alexa lee el cuento escrito. Por ejemplo: «pon un cuento de Nemo», «cuéntame un cuento de Los Thitos», «léeme un cuento de Phoebe», «un cuento cortito» o «pon un cuento de princesas».
+5. Alexa lee lo que entrega el puente, deja el micrófono abierto y espera tu respuesta o el silencio. Después sigue el cuento.
+6. Para que también pueda leer un cuento ya contado, añade «otra vez», «de nuevo», «repetir» o «repite» al pedirlo. Por ejemplo: «pon un cuento de Nemo otra vez». Si ya leyeron todos, Alexa pregunta «Ya les leí los cuentos que tenía. ¿Quieren que repita uno?»
+7. Si pides ayuda durante el cuento, Alexa repite la pregunta. Si dices pausa, para o cancela, Alexa corta el cuento con «Dejamos el cuento aquí. Otro día les cuento.» Después ya no se puede reanudar. Mientras el cuento espera tu respuesta, reanudar lo sigue.
 
-Pausa, para, cancela o reanuda con los controles normales de Alexa. Reanudar no pide baile.
+Pausa, para, cancela o reanuda el audio con los controles normales de Alexa. Reanudar no pide baile. Si hay un cuento escrito, un juego o una actividad en curso, esos controles actúan sobre eso.
 
 Si el puente no responde al audio, oyes «No pude obtener el audio del puente.» Si la URL no es HTTPS o no está en el mismo sitio web que el puente, oyes «Esa URL de audio no es válida.» Si no se puede leer el cuento escrito, oyes «No pude leer el cuento.»
+
+Deberías oír la canción o el cuento en el Echo. En un cuento escrito, deberías oír la primera parte y la pregunta.
+
+Pendiente: este repositorio no incluye el texto del cuento escrito. Lo que oyes lo entrega el puente.
 
 ### Controles, dormir, despertar y misión
 
@@ -139,6 +148,21 @@ Las caras que reconoce, dichas en español: neutral, feliz o contento, triste, e
 
 Si Groki no está conectado, oyes «Groki no está conectado.» Si el puente no está configurado o falla, oyes «No pude hablar con Groki.»
 
+### Aviso y pedido
+
+Un aviso es algo que Groki dice tal cual, en voz alta. Un pedido es algo que Groki te contesta en voz alta. Las dos respuestas las oyes en Groki, no en el Echo. Con la skill abierta:
+
+1. Di «dile a Groki que diga…», «que Groki diga…», «avísale a Groki que…» o «manda un aviso a Groki…».
+2. Di «pregúntale a Groki…» o «pídele a Groki…» para un pedido.
+3. Si Groki lo acepta, oyes «Listo, se lo paso a Groki.»
+4. Si el pedido está bloqueado, oyes «Eso no se puede pedir por Alexa.»
+
+Si el aviso o el pedido llega vacío, oyes «Repite el aviso.» o «Repite el pedido.» Si el texto es muy largo, oyes «Eso es muy largo para mandarlo a Groki.» Si llegan muchos seguidos, oyes «Groki recibió muchos pedidos seguidos. Prueba en un momento.»
+
+Puedes mandar un aviso o un pedido durante un juego o una actividad. Una vez enviado, Alexa cierra la skill y ese juego o esa actividad ya no sigue en el Echo. Durante un cuento escrito, el aviso o el pedido cuenta como tu respuesta al cuento.
+
+Deberías oír «Listo, se lo paso a Groki.» después de un aviso o un pedido aceptado.
+
 ### Juegos por turnos
 
 Los juegos solo existen en la skill de Groki. Alexa deja la sesión abierta. Lo que digas después cuenta como respuesta del turno.
@@ -154,6 +178,10 @@ Para empezar, con la skill abierta:
 Si pides ayuda durante un juego, Alexa repite las reglas y el juego sigue.
 
 Si Groki no está conectado o el puente falla durante un juego, oyes el aviso y la sesión sigue abierta.
+
+Durante un juego, «soy…», «respondo…» o «abre la actividad» no abren la actividad. Siguen en el juego.
+
+Para pausar el juego, di pausa. Si se guarda, oyes «En pausa.» Luego puedes abrir la skill otra vez y decir reanudar. Alexa repite la pregunta, la pista o «¿Seguimos?»
 
 #### Simón dice
 
@@ -195,7 +223,41 @@ La skill acepta mayúsculas, tildes y algunas variantes, por ejemplo «el gato»
 
 Si dices otra cosa en vez de «listo», Alexa repite «Cuando lo tengas, di listo.» y la pista.
 
-Pendiente: este repositorio no incluye el puente del robot. Canciones, controles y juegos solo funcionan si ese servicio responde en `ROBOT_BRIDGE_URL`.
+### Actividades compartidas
+
+Una actividad compartida es un juego de preguntas por turnos entre Groki, Alexa, la app del robot y el parlante. Con la skill abierta:
+
+1. Di «actividad con Groki», «sigamos la actividad» o «abre la actividad».
+2. Alexa dice lo que responde el puente. Si espera una respuesta, añade «Di respondo y luego tu respuesta.»
+3. Si pide el nombre, añade «Di soy y luego tu nombre.» Di «soy…», «me llamo…», «súmate a la actividad…» o «une a … a la actividad».
+4. Para responder, di «respondo…», «la respuesta es…» o «yo digo…».
+5. Di «cómo va la actividad» o «a quién le toca en la actividad» para oír el estado.
+6. Di «sal de la actividad», «salir de la actividad» o «deja la actividad» para salir.
+
+Si intentas responder sin abrir la actividad, oyes «Primero hay que abrir la actividad.» Si el nombre o la respuesta llega vacío o demasiado largo, oyes «Repite el nombre.» o «Repite la respuesta.»
+
+Mientras espera, pedir ayuda o decir algo que no se entiende repite «Di respondo…» o «Di soy…».
+
+Para pausar la actividad, di pausa. Si se guarda, oyes «En pausa.» Reanudar vuelve a la espera si la actividad sigue abierta.
+
+Deberías oír lo que dice el puente. Si espera, deberías oír «Di respondo y luego tu respuesta.» o «Di soy y luego tu nombre.»
+
+Pendiente: este repositorio no incluye el texto de la actividad. Lo que oyes lo entrega el puente.
+
+### Pausa y reanudación
+
+1. Durante un juego o una actividad, di pausa. Si se guarda, oyes «En pausa.»
+2. Si no se puede guardar, oyes «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.»
+3. Abre la skill otra vez y di reanudar. En un juego, Alexa repite la pregunta, la pista o «¿Seguimos?» En una actividad, vuelve a la espera si sigue abierta.
+4. Si en vez de seguir quieres terminarlo, abre la skill y di para o cancela. En un juego oyes el puntaje.
+
+Durante un cuento escrito, si dices pausa, para o cancela, Alexa corta el cuento. Después ya no se puede reanudar. Mientras el cuento espera tu respuesta, reanudar lo sigue.
+
+Si no hay cuento, juego, actividad ni pausa guardada, pausa, para y cancela detienen el audio.
+
+Deberías oír «En pausa.» al pausar un juego o una actividad, y la pregunta o la espera al reanudar.
+
+Pendiente: este repositorio no incluye el puente del robot. Canciones, controles, juegos, avisos, pedidos, actividades, cuentos escritos y pausa solo funcionan si ese servicio responde en `ROBOT_BRIDGE_URL`.
 
 ## Audio del robot
 

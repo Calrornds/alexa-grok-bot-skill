@@ -86,7 +86,7 @@ export type GrokiActividadResult =
 
 const GROKI_ACTIVIDAD_DECIR_MAX = 600;
 
-function parseHttpsUrl(value: string): URL | undefined {
+export function parseHttpsUrl(value: string): URL | undefined {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:") return undefined;
@@ -104,7 +104,7 @@ export function grokiBridgeTimeoutMs(configuredMs: number): number {
   return Math.min(configuredMs, GROKI_BRIDGE_TIMEOUT_MS);
 }
 
-function bridgeHeaders(
+export function bridgeHeaders(
   bridge: RobotBridgeConfig,
   jsonBody: boolean,
 ): Record<string, string> {

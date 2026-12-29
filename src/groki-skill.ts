@@ -16,6 +16,15 @@ import {
   type GrokiPedidoTipo,
 } from "./robot-groki.js";
 import {
+  GROKI_CUENTO_RESPUESTA_MAX,
+  postGrokiCuento,
+  preguntaFromTexto,
+  writtenCuentoPedido,
+  writtenCuentoRepetir,
+  type GrokiCuentoRequest,
+  type GrokiCuentoResult,
+} from "./groki-cuentos.js";
+import {
   grokiJuegoAttributes,
   helpForGame,
   parseGrokiGameStart,
@@ -105,6 +114,7 @@ export const GROKI_SPEECH = {
   askRespuesta: "Di respondo y luego tu respuesta.",
   askNombre: "Di soy y luego tu nombre.",
   needOpenActividad: "Primero hay que abrir la actividad.",
+  cuentoFailed: "No pude leer el cuento.",
 } as const;
 
 const GROKI_PEDIDO_TEXTO_MAX = 240;
@@ -112,6 +122,11 @@ const GROKI_ACTIVIDAD_PERFIL_MAX = 30;
 const GROKI_ACTIVIDAD_TEXTO_MAX = 240;
 
 type GrokiActividadEspera = "respuesta" | "nombre";
+
+type GrokiCuentoSesion = {
+  sesion: string;
+  pregunta: string;
+};
 
 function grokiSpeech(
   text: string,
@@ -466,7 +481,7 @@ async function dispatchCommand(
     case "jukebox":
       return playGrokiAudio(config, command.query, true);
     case "cuento":
-      return playGrokiAudio(config, command.query, false);
+      return startCuento(config, command.query);
     case "accion":
       return runAccion(config, command.accion);
     case "cara":
@@ -488,6 +503,106 @@ async function dispatchCommand(
   }
 }
 
+function readGrokiCuentoSesion(
+  attributes: Record<string, unknown> | undefined,
+): GrokiCuentoSesion | undefined {
+  const sesion = attributes?.grokiCuentoSesion;
+  if (typeof sesion !== "string" || sesion.length < 1) return undefined;
+  const pregunta =
+    typeof attributes?.grokiCuentoPregunta === "string" &&
+    attributes.grokiCuentoPregunta
+      ? attributes.grokiCuentoPregunta
+      : GROKI_SPEECH.help;
+  return { sesion, pregunta };
+}
+
+function speakCuento(result: GrokiCuentoResult): SkillEnvelope {
+  if (!result.ok) {
+    return grokiSpeech(GROKI_SPEECH.cuentoFailed, { endSession: true });
+  }
+  if (result.fin || !result.escuchar) {
+    return grokiSpeech(result.texto, { endSession: true });
+  }
+  const pregunta = preguntaFromTexto(result.texto);
+  const envelope = grokiSpeech(result.texto, {
+    endSession: false,
+    reprompt: pregunta,
+  });
+  envelope.sessionAttributes = {
+    grokiCuentoSesion: result.sesion,
+    grokiCuentoPregunta: pregunta,
+  };
+  return envelope;
+}
+
+async function runCuento(
+  config: AppConfig,
+  request: GrokiCuentoRequest,
+): Promise<SkillEnvelope> {
+  const result = await postGrokiCuento(
+    config.robotBridge,
+    request,
+    config.cosWebhookTimeoutMs,
+  );
+  return speakCuento(result);
+}
+
+async function startCuento(
+  config: AppConfig,
+  spoken: string,
+): Promise<SkillEnvelope> {
+  const pedido = writtenCuentoPedido(spoken);
+  if (!pedido) return playGrokiAudio(config, spoken, false);
+  return runCuento(config, {
+    accion: "iniciar",
+    pedido,
+    repetir: writtenCuentoRepetir(spoken),
+  });
+}
+
+function keepCuento(
+  sesion: GrokiCuentoSesion,
+  speech: string,
+): SkillEnvelope {
+  const envelope = grokiSpeech(speech, {
+    endSession: false,
+    reprompt: sesion.pregunta,
+  });
+  envelope.sessionAttributes = {
+    grokiCuentoSesion: sesion.sesion,
+    grokiCuentoPregunta: sesion.pregunta,
+  };
+  return envelope;
+}
+
+async function continueCuento(
+  config: AppConfig,
+  sesion: GrokiCuentoSesion,
+  spoken: string,
+): Promise<SkillEnvelope> {
+  if (!spoken) {
+    return runCuento(config, {
+      accion: "seguir",
+      sesion: sesion.sesion,
+      respuesta: "",
+      silencio: true,
+    });
+  }
+  return runCuento(config, {
+    accion: "seguir",
+    sesion: sesion.sesion,
+    respuesta: spoken.slice(0, GROKI_CUENTO_RESPUESTA_MAX),
+    silencio: false,
+  });
+}
+
+async function pauseCuento(
+  config: AppConfig,
+  sesion: GrokiCuentoSesion,
+): Promise<SkillEnvelope> {
+  return runCuento(config, { accion: "pausar", sesion: sesion.sesion });
+}
+
 function keepActividadSession(
   result: SkillEnvelope,
   envelope: GrokiAlexaEnvelope,
@@ -496,6 +611,7 @@ function keepActividadSession(
   if (!espera) return result;
   if (result.response.shouldEndSession) return result;
   if (result.sessionAttributes?.juego) return result;
+  if (result.sessionAttributes?.grokiCuentoSesion) return result;
   if (result.sessionAttributes?.grokiActividadEspera) return result;
   result.sessionAttributes = {
     ...result.sessionAttributes,
@@ -533,13 +649,37 @@ async function dispatchGrokiAlexaEnvelope(
     });
   }
 
+  const cuentoSesion = readGrokiCuentoSesion(envelope.session?.attributes);
+
   if (type === "SessionEndedRequest") {
+    if (cuentoSesion) {
+      await postGrokiCuento(
+        config.robotBridge,
+        { accion: "pausar", sesion: cuentoSesion.sesion },
+        config.cosWebhookTimeoutMs,
+      );
+    }
     return { version: "1.0", response: { shouldEndSession: true } };
   }
 
   const gameState = readGrokiJuegoState(envelope.session?.attributes);
 
   if (type === "IntentRequest") {
+    if (cuentoSesion) {
+      if (
+        intentName === "AMAZON.PauseIntent" ||
+        intentName === "AMAZON.StopIntent" ||
+        intentName === "AMAZON.CancelIntent" ||
+        intentName === "AMAZON.NavigateHomeIntent"
+      ) {
+        return pauseCuento(config, cuentoSesion);
+      }
+      if (intentName === "AMAZON.HelpIntent") {
+        return keepCuento(cuentoSesion, cuentoSesion.pregunta);
+      }
+      return continueCuento(config, cuentoSesion, spokenFromRequest(envelope));
+    }
+
     if (intentName === "AMAZON.StopIntent" && gameState) {
       return juegoEnvelope(await playGrokiGameTurn(config, gameState, "para"));
     }

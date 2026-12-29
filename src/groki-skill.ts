@@ -33,10 +33,7 @@ import {
   startGrokiGame,
   type GrokiJuegoTurnResult,
 } from "./groki-juegos.js";
-import {
-  fetchBridgeAudio,
-  isAllowedBridgeAudioUrl,
-} from "./robot-audio.js";
+import { resumeBridgeAudio } from "./robot-audio.js";
 import {
   AUDIO_PLAYER_EVENTS,
   GROKI_BRIDGE_SPEECH,
@@ -244,17 +241,14 @@ async function resumeGrokiPlayback(
 ): Promise<SkillEnvelope> {
   const token = envelope.context?.AudioPlayer?.token;
   const offset = envelope.context?.AudioPlayer?.offsetInMilliseconds ?? 0;
-  const bridgeUrl = config.robotBridge?.url;
-  if (token && bridgeUrl && isAllowedBridgeAudioUrl(token, bridgeUrl)) {
-    return playSkillResponse(token, token, offset);
-  }
-  const fetched = await fetchBridgeAudio(
+  const resumed = await resumeBridgeAudio(
     config.robotBridge,
-    "",
+    token,
+    offset,
     Math.min(config.cosWebhookTimeoutMs, 7000),
   );
-  if (fetched.ok) {
-    return playSkillResponse(fetched.audio.url, fetched.audio.url, offset);
+  if (resumed.ok) {
+    return playSkillResponse(resumed.url, resumed.token, resumed.offset);
   }
   return speechSkillResponse(SPEECH.resumeFailed, { endSession: true });
 }

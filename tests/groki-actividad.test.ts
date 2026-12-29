@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "../src/config.js";
 import { handleHttpRequest } from "../src/http-app.js";
 import { GROKI_SPEECH } from "../src/groki-skill.js";
+import { postGrokiActividad } from "../src/robot-groki.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -763,5 +764,33 @@ describe("Groki POST /alexa/actividad", () => {
         expect(actividadCalls(spy)).toHaveLength(1);
       },
     );
+  });
+});
+
+describe("CAL-1324 characterization", () => {
+  const bridge = {
+    url: BRIDGE,
+    token: "bridge-token",
+    cfAccessClientId: "cf-id",
+    cfAccessClientSecret: "cf-secret",
+  };
+
+  it("actividad POST maps 429, 503, other errors, and invalid payloads", async () => {
+    const cases: Array<{ status: number; body: unknown; reason: string }> = [
+      { status: 429, body: { ok: false, error: "rate_limited" }, reason: "rate_limited" },
+      { status: 503, body: { ok: false, error: "robot_unavailable" }, reason: "unavailable" },
+      { status: 503, body: { ok: false, error: "busy" }, reason: "failed" },
+      { status: 500, body: { ok: false }, reason: "failed" },
+      { status: 200, body: { ok: true, estado: "abierta" }, reason: "failed" },
+    ];
+    for (const item of cases) {
+      const result = await postGrokiActividad(
+        bridge,
+        { accion: "abrir" },
+        6000,
+        async () => new Response(JSON.stringify(item.body), { status: item.status }),
+      );
+      expect(result).toEqual({ ok: false, reason: item.reason });
+    }
   });
 });

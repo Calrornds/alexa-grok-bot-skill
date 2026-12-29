@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { loadConfig } from "../src/config.js";
-import { isAllowedBridgeAudioUrl } from "../src/robot-audio.js";
+import { fetchBridgeAudio, isAllowedBridgeAudioUrl } from "../src/robot-audio.js";
 import { routeVoiceQuery } from "../src/routing.js";
 import { SPEECH, ackForBot } from "../src/speech.js";
 import { wakeCos, VOICE_MODE, VOICE_POLICY } from "../src/wake.js";
@@ -937,6 +937,93 @@ describe("robot music station", () => {
       );
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ version: "1.0", response: {} });
+    }
+  });
+});
+
+describe("CAL-1324 characterization", () => {
+  const bridge = {
+    url: "https://bridge.example/alexa/canciones",
+    token: "bridge-token",
+    cfAccessClientId: "cf-id",
+    cfAccessClientSecret: "cf-secret",
+  };
+
+  it("rejects HTTP, credentialed, and foreign audio URLs", async () => {
+    expect(isAllowedBridgeAudioUrl("http://bridge.example/medios/ticket-1", bridge.url)).toBe(false);
+    expect(
+      isAllowedBridgeAudioUrl("https://user:pass@bridge.example/medios/ticket-1", bridge.url),
+    ).toBe(false);
+    expect(isAllowedBridgeAudioUrl("https://evil.example/track.mp3", bridge.url)).toBe(false);
+    const rejected = await fetchBridgeAudio(
+      { ...bridge, url: "http://bridge.example/alexa/canciones" },
+      "",
+      1000,
+    );
+    expect(rejected).toEqual({ ok: false, reason: "rejected" });
+  });
+
+  it("audio GET sends Accept and the configured access headers", async () => {
+    const spy = vi.fn(async () => new Response(JSON.stringify({ url: "https://bridge.example/medios/ticket-1", token: "track-1" }), { status: 200 }));
+    const original = globalThis.fetch;
+    globalThis.fetch = spy as unknown as typeof fetch;
+    try {
+      const result = await fetchBridgeAudio(bridge, "hola", 1000);
+      expect(result.ok).toBe(true);
+      expect(result.ok && result.audio.url).toBe("https://bridge.example/medios/ticket-1");
+      const headers = (spy.mock.calls[0]![1] as RequestInit).headers as Record<string, string>;
+      expect(headers).toEqual({
+        Accept: "application/json",
+        Authorization: "Bearer bridge-token",
+        "CF-Access-Client-Id": "cf-id",
+        "CF-Access-Client-Secret": "cf-secret",
+      });
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it("Chief resume waits the configured timeout above 7000 ms", async () => {
+    vi.useFakeTimers();
+    const spy = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          const err = new Error("aborted");
+          err.name = "AbortError";
+          reject(err);
+        });
+      });
+    });
+    const original = globalThis.fetch;
+    globalThis.fetch = spy as unknown as typeof fetch;
+    try {
+      const pending = handleAlexaRequest(
+        testConfig({
+          MOCK_COS: "0",
+          SKILL_APPLICATION_ID: "amzn1.ask.skill.test-app-id",
+          ROBOT_BRIDGE_URL: bridge.url,
+          ROBOT_BRIDGE_TOKEN: bridge.token,
+          CF_ACCESS_CLIENT_ID: bridge.cfAccessClientId,
+          CF_ACCESS_CLIENT_SECRET: bridge.cfAccessClientSecret,
+          COS_WEBHOOK_TIMEOUT_MS: "8000",
+        }),
+        {
+          version: "1.0",
+          session: { application: { applicationId: "amzn1.ask.skill.test-app-id" } },
+          context: {
+            System: { application: { applicationId: "amzn1.ask.skill.test-app-id" } },
+          },
+          request: { type: "IntentRequest", intent: { name: "AMAZON.ResumeIntent" } },
+        },
+      );
+      await vi.advanceTimersByTimeAsync(7999);
+      expect(spy).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      const result = await pending;
+      expect(speechText(result)).toBe(SPEECH.resumeFailed);
+    } finally {
+      globalThis.fetch = original;
+      vi.useRealTimers();
     }
   });
 });

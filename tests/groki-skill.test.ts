@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { loadConfig } from "../src/config.js";
 import { handleHttpRequest } from "../src/http-app.js";
 import { parseGrokiCommand, GROKI_NAME_VARIANTS } from "../src/groki-comandos.js";
+import { fetchGrokiCanciones, postGrokiAccion, postGrokiPedido } from "../src/robot-groki.js";
 import { EMOCIONES, emocionFromSpanish } from "../src/groki-comandos.js";
 import { GROKI_SPEECH } from "../src/groki-skill.js";
 import { SPEECH } from "../src/speech.js";
@@ -1119,5 +1120,103 @@ describe("CAL-1323 characterization", () => {
       expect(speechText(await accion.json())).toBe(GROKI_SPEECH.bridgeFailed);
       expect(speechText(await cara.json())).toBe(GROKI_SPEECH.bridgeFailed);
     });
+  });
+});
+
+describe("CAL-1324 characterization", () => {
+  const bridge = {
+    url: BRIDGE,
+    token: "bridge-token",
+    cfAccessClientId: "cf-id",
+    cfAccessClientSecret: "cf-secret",
+  };
+
+  it("canciones GET sends bailar=1 only when asked, with the same access headers", async () => {
+    await withFetch(
+      async () => new Response(JSON.stringify({ url: AUDIO, token: "" }), { status: 200 }),
+      async (spy) => {
+        await fetchGrokiCanciones(bridge, "hola", true, 6000);
+        await fetchGrokiCanciones(bridge, "hola", false, 6000);
+        const withDance = new URL(String(spy.mock.calls[0]![0]));
+        const withoutDance = new URL(String(spy.mock.calls[1]![0]));
+        expect(withDance.searchParams.get("bailar")).toBe("1");
+        expect(withoutDance.searchParams.get("bailar")).toBeNull();
+        const headers = (spy.mock.calls[0]![1] as RequestInit).headers as Record<string, string>;
+        expect(headers).toEqual({
+          Accept: "application/json",
+          Authorization: "Bearer bridge-token",
+          "CF-Access-Client-Id": "cf-id",
+          "CF-Access-Client-Secret": "cf-secret",
+        });
+      },
+    );
+  });
+
+  it("Groki resume waits at most 7000 ms when the configured timeout is higher", async () => {
+    vi.useFakeTimers();
+    const spy = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          const err = new Error("aborted");
+          err.name = "AbortError";
+          reject(err);
+        });
+      });
+    });
+    const original = globalThis.fetch;
+    globalThis.fetch = spy as unknown as typeof fetch;
+    try {
+      const pending = postPath(
+        "/alexa-groki",
+        grokiEnvelope({ intentName: "AMAZON.ResumeIntent" }),
+        testConfig({ COS_WEBHOOK_TIMEOUT_MS: "8000" }),
+      );
+      await vi.advanceTimersByTimeAsync(6999);
+      expect(spy).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      const res = await pending;
+      expect(speechText(await res.json())).toBe(SPEECH.resumeFailed);
+    } finally {
+      globalThis.fetch = original;
+      vi.useRealTimers();
+    }
+  });
+
+  it("accion POST maps 429, 503, other errors, and invalid payloads", async () => {
+    const cases: Array<{ status: number; body: unknown; reason: string }> = [
+      { status: 429, body: { ok: false, error: "rate_limited" }, reason: "failed" },
+      { status: 503, body: { ok: false, error: "robot_unavailable" }, reason: "unavailable" },
+      { status: 503, body: { ok: false, error: "busy" }, reason: "failed" },
+      { status: 500, body: { ok: false }, reason: "failed" },
+      { status: 200, body: { ok: true, accion: "bailar" }, reason: "failed" },
+    ];
+    for (const item of cases) {
+      const result = await postGrokiAccion(
+        bridge,
+        { accion: "saludar" },
+        6000,
+        async () => new Response(JSON.stringify(item.body), { status: item.status }),
+      );
+      expect(result).toEqual({ ok: false, reason: item.reason });
+    }
+  });
+
+  it("pedido POST maps 429, 503, other errors, and invalid payloads", async () => {
+    const cases: Array<{ status: number; body: unknown; reason: string }> = [
+      { status: 429, body: { ok: false, error: "rate_limited" }, reason: "rate_limited" },
+      { status: 503, body: { ok: false, error: "robot_unavailable" }, reason: "unavailable" },
+      { status: 503, body: { ok: false, error: "busy" }, reason: "failed" },
+      { status: 500, body: { ok: false }, reason: "failed" },
+      { status: 200, body: { ok: true, tipo: "aviso", estado: "aceptado" }, reason: "failed" },
+    ];
+    for (const item of cases) {
+      const result = await postGrokiPedido(
+        bridge,
+        { tipo: "pedido", texto: "hola" },
+        6000,
+        async () => new Response(JSON.stringify(item.body), { status: item.status }),
+      );
+      expect(result).toEqual({ ok: false, reason: item.reason });
+    }
   });
 });

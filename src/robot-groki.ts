@@ -1,10 +1,13 @@
 import type { RobotBridgeConfig } from "./config.js";
 import {
+  bridgeHeaders,
   fetchBridgeAudio,
-  isAllowedBridgeAudioUrl,
+  parseHttpsUrl,
   type BridgeAudioResult,
 } from "./robot-audio.js";
 import type { GrokiAccion, GrokiEmocion } from "./groki-comandos.js";
+
+export { bridgeHeaders, parseHttpsUrl };
 
 export const GROKI_BRIDGE_TIMEOUT_MS = 7000;
 
@@ -86,44 +89,11 @@ export type GrokiActividadResult =
 
 const GROKI_ACTIVIDAD_DECIR_MAX = 600;
 
-export function parseHttpsUrl(value: string): URL | undefined {
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:") return undefined;
-    if (url.username || url.password) return undefined;
-    return url;
-  } catch {
-    return undefined;
-  }
-}
-
 export function grokiBridgeTimeoutMs(configuredMs: number): number {
   if (!Number.isFinite(configuredMs) || configuredMs <= 0) {
     return GROKI_BRIDGE_TIMEOUT_MS;
   }
   return Math.min(configuredMs, GROKI_BRIDGE_TIMEOUT_MS);
-}
-
-export function bridgeHeaders(
-  bridge: RobotBridgeConfig,
-  jsonBody: boolean,
-): Record<string, string> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-  };
-  if (jsonBody) {
-    headers["Content-Type"] = "application/json";
-  }
-  if (bridge.token) {
-    headers.Authorization = `Bearer ${bridge.token}`;
-  }
-  if (bridge.cfAccessClientId) {
-    headers["CF-Access-Client-Id"] = bridge.cfAccessClientId;
-  }
-  if (bridge.cfAccessClientSecret) {
-    headers["CF-Access-Client-Secret"] = bridge.cfAccessClientSecret;
-  }
-  return headers;
 }
 
 export async function fetchGrokiCanciones(
@@ -133,21 +103,33 @@ export async function fetchGrokiCanciones(
   timeoutMs: number,
   fetchImpl: typeof fetch = fetch,
 ): Promise<BridgeAudioResult> {
-  if (!bailar) {
-    return fetchBridgeAudio(
-      bridge,
-      spokenQuery,
-      grokiBridgeTimeoutMs(timeoutMs),
-      fetchImpl,
-    );
-  }
+  return fetchBridgeAudio(
+    bridge,
+    spokenQuery,
+    grokiBridgeTimeoutMs(timeoutMs),
+    fetchImpl,
+    { bailar },
+  );
+}
+
+type GrokiBridgePostFailure = {
+  ok: false;
+  reason: "unconfigured" | "unavailable" | "rate_limited" | "failed";
+};
+
+export async function postGrokiBridge(
+  bridge: RobotBridgeConfig | undefined,
+  path: string,
+  body: unknown,
+  timeoutMs: number,
+  fetchImpl: typeof fetch,
+  options: { rateLimited?: boolean; unavailableOn503?: boolean } = {},
+): Promise<{ ok: true; payload: unknown } | GrokiBridgePostFailure> {
   if (!bridge) return { ok: false, reason: "unconfigured" };
-  if (!parseHttpsUrl(bridge.url)) return { ok: false, reason: "rejected" };
+  const parsed = parseHttpsUrl(bridge.url);
+  if (!parsed) return { ok: false, reason: "failed" };
 
-  const requestUrl = new URL(bridge.url);
-  if (spokenQuery) requestUrl.searchParams.set("q", spokenQuery);
-  requestUrl.searchParams.set("bailar", "1");
-
+  const requestUrl = new URL(path, parsed.origin);
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),
@@ -155,30 +137,28 @@ export async function fetchGrokiCanciones(
   );
   try {
     const response = await fetchImpl(requestUrl, {
-      method: "GET",
-      headers: bridgeHeaders(bridge, false),
+      method: "POST",
+      headers: bridgeHeaders(bridge, true),
+      body: JSON.stringify(body),
       redirect: "error",
       signal: controller.signal,
     });
-    if (!response.ok) return { ok: false, reason: "unreachable" };
-    const payload = (await response.json()) as unknown;
-    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-      return { ok: false, reason: "rejected" };
+    if (options.rateLimited && response.status === 429) {
+      return { ok: false, reason: "rate_limited" };
     }
-    const record = payload as Record<string, unknown>;
-    if (typeof record.url !== "string" || !record.url) {
-      return { ok: false, reason: "rejected" };
+    if (options.unavailableOn503 && response.status === 503) {
+      const payload = (await response.json().catch(() => undefined)) as
+        | { error?: string }
+        | undefined;
+      if (payload?.error === "robot_unavailable") {
+        return { ok: false, reason: "unavailable" };
+      }
+      return { ok: false, reason: "failed" };
     }
-    if (!isAllowedBridgeAudioUrl(record.url, bridge.url)) {
-      return { ok: false, reason: "rejected" };
-    }
-    const token =
-      typeof record.token === "string" && record.token
-        ? record.token.slice(0, 1024)
-        : record.url.slice(0, 1024);
-    return { ok: true, audio: { url: record.url, token } };
+    if (!response.ok) return { ok: false, reason: "failed" };
+    return { ok: true, payload: (await response.json()) as unknown };
   } catch {
-    return { ok: false, reason: "unreachable" };
+    return { ok: false, reason: "failed" };
   } finally {
     clearTimeout(timer);
   }
@@ -213,44 +193,33 @@ export async function postGrokiAccion(
   timeoutMs: number,
   fetchImpl: typeof fetch = fetch,
 ): Promise<GrokiAccionResult> {
-  if (!bridge) return { ok: false, reason: "unconfigured" };
-  const parsed = parseHttpsUrl(bridge.url);
-  if (!parsed) return { ok: false, reason: "failed" };
-
-  const requestUrl = new URL("/alexa/accion", parsed.origin);
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    grokiBridgeTimeoutMs(timeoutMs),
+  const posted = await postGrokiBridge(
+    bridge,
+    "/alexa/accion",
+    accionBody(request),
+    timeoutMs,
+    fetchImpl,
+    { unavailableOn503: true },
   );
-  try {
-    const response = await fetchImpl(requestUrl, {
-      method: "POST",
-      headers: bridgeHeaders(bridge, true),
-      body: JSON.stringify(accionBody(request)),
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (response.status === 503) {
-      const payload = (await response.json().catch(() => undefined)) as
-        | { error?: string }
-        | undefined;
-      if (payload?.error === "robot_unavailable") {
+  if (!posted.ok) {
+    switch (posted.reason) {
+      case "unconfigured":
+        return { ok: false, reason: "unconfigured" };
+      case "unavailable":
         return { ok: false, reason: "unavailable" };
+      case "failed":
+      case "rate_limited":
+        return { ok: false, reason: "failed" };
+      default: {
+        const exhaustive: never = posted.reason;
+        return exhaustive;
       }
-      return { ok: false, reason: "failed" };
     }
-    if (!response.ok) return { ok: false, reason: "failed" };
-    const payload = (await response.json()) as unknown;
-    if (!readAccionPayload(payload, request)) {
-      return { ok: false, reason: "failed" };
-    }
-    return { ok: true };
-  } catch {
-    return { ok: false, reason: "failed" };
-  } finally {
-    clearTimeout(timer);
   }
+  if (!readAccionPayload(posted.payload, request)) {
+    return { ok: false, reason: "failed" };
+  }
+  return { ok: true };
 }
 
 function readPedidoPayload(
@@ -275,46 +244,18 @@ export async function postGrokiPedido(
   timeoutMs: number,
   fetchImpl: typeof fetch = fetch,
 ): Promise<GrokiPedidoResult> {
-  if (!bridge) return { ok: false, reason: "unconfigured" };
-  const parsed = parseHttpsUrl(bridge.url);
-  if (!parsed) return { ok: false, reason: "failed" };
-
-  const requestUrl = new URL("/alexa/pedido", parsed.origin);
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    grokiBridgeTimeoutMs(timeoutMs),
+  const posted = await postGrokiBridge(
+    bridge,
+    "/alexa/pedido",
+    { tipo: request.tipo, texto: request.texto },
+    timeoutMs,
+    fetchImpl,
+    { rateLimited: true, unavailableOn503: true },
   );
-  try {
-    const response = await fetchImpl(requestUrl, {
-      method: "POST",
-      headers: bridgeHeaders(bridge, true),
-      body: JSON.stringify({ tipo: request.tipo, texto: request.texto }),
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (response.status === 429) {
-      return { ok: false, reason: "rate_limited" };
-    }
-    if (response.status === 503) {
-      const payload = (await response.json().catch(() => undefined)) as
-        | { error?: string }
-        | undefined;
-      if (payload?.error === "robot_unavailable") {
-        return { ok: false, reason: "unavailable" };
-      }
-      return { ok: false, reason: "failed" };
-    }
-    if (!response.ok) return { ok: false, reason: "failed" };
-    const payload = (await response.json()) as unknown;
-    const estado = readPedidoPayload(payload, request.tipo);
-    if (!estado) return { ok: false, reason: "failed" };
-    return { ok: true, estado };
-  } catch {
-    return { ok: false, reason: "failed" };
-  } finally {
-    clearTimeout(timer);
-  }
+  if (!posted.ok) return posted;
+  const estado = readPedidoPayload(posted.payload, request.tipo);
+  if (!estado) return { ok: false, reason: "failed" };
+  return { ok: true, estado };
 }
 
 async function postGrokiJson(
@@ -327,40 +268,30 @@ async function postGrokiJson(
   | { ok: true; payload: unknown }
   | { ok: false; reason: "unconfigured" | "unavailable" | "failed" }
 > {
-  if (!bridge) return { ok: false, reason: "unconfigured" };
-  const parsed = parseHttpsUrl(bridge.url);
-  if (!parsed) return { ok: false, reason: "failed" };
-
-  const requestUrl = new URL(path, parsed.origin);
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    grokiBridgeTimeoutMs(timeoutMs),
+  const posted = await postGrokiBridge(
+    bridge,
+    path,
+    body,
+    timeoutMs,
+    fetchImpl,
+    { unavailableOn503: true },
   );
-  try {
-    const response = await fetchImpl(requestUrl, {
-      method: "POST",
-      headers: bridgeHeaders(bridge, true),
-      body: JSON.stringify(body),
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (response.status === 503) {
-      const payload = (await response.json().catch(() => undefined)) as
-        | { error?: string }
-        | undefined;
-      if (payload?.error === "robot_unavailable") {
+  if (!posted.ok) {
+    switch (posted.reason) {
+      case "unconfigured":
+        return { ok: false, reason: "unconfigured" };
+      case "unavailable":
         return { ok: false, reason: "unavailable" };
+      case "failed":
+      case "rate_limited":
+        return { ok: false, reason: "failed" };
+      default: {
+        const exhaustive: never = posted.reason;
+        return exhaustive;
       }
-      return { ok: false, reason: "failed" };
     }
-    if (!response.ok) return { ok: false, reason: "failed" };
-    return { ok: true, payload: (await response.json()) as unknown };
-  } catch {
-    return { ok: false, reason: "failed" };
-  } finally {
-    clearTimeout(timer);
   }
+  return posted;
 }
 
 function readSimonPayload(
@@ -454,46 +385,18 @@ export async function postGrokiActividad(
   timeoutMs: number,
   fetchImpl: typeof fetch = fetch,
 ): Promise<GrokiActividadResult> {
-  if (!bridge) return { ok: false, reason: "unconfigured" };
-  const parsed = parseHttpsUrl(bridge.url);
-  if (!parsed) return { ok: false, reason: "failed" };
-
-  const requestUrl = new URL("/alexa/actividad", parsed.origin);
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    grokiBridgeTimeoutMs(timeoutMs),
+  const posted = await postGrokiBridge(
+    bridge,
+    "/alexa/actividad",
+    actividadBody(request),
+    timeoutMs,
+    fetchImpl,
+    { rateLimited: true, unavailableOn503: true },
   );
-  try {
-    const response = await fetchImpl(requestUrl, {
-      method: "POST",
-      headers: bridgeHeaders(bridge, true),
-      body: JSON.stringify(actividadBody(request)),
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (response.status === 429) {
-      return { ok: false, reason: "rate_limited" };
-    }
-    if (response.status === 503) {
-      const payload = (await response.json().catch(() => undefined)) as
-        | { error?: string }
-        | undefined;
-      if (payload?.error === "robot_unavailable") {
-        return { ok: false, reason: "unavailable" };
-      }
-      return { ok: false, reason: "failed" };
-    }
-    if (!response.ok) return { ok: false, reason: "failed" };
-    const payload = (await response.json()) as unknown;
-    const parsedPayload = readActividadPayload(payload);
-    if (!parsedPayload) return { ok: false, reason: "failed" };
-    return parsedPayload;
-  } catch {
-    return { ok: false, reason: "failed" };
-  } finally {
-    clearTimeout(timer);
-  }
+  if (!posted.ok) return posted;
+  const parsedPayload = readActividadPayload(posted.payload);
+  if (!parsedPayload) return { ok: false, reason: "failed" };
+  return parsedPayload;
 }
 
 export async function postGrokiJuego(

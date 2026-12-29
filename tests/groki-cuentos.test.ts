@@ -6,6 +6,7 @@ import { loadConfig } from "../src/config.js";
 import { handleHttpRequest } from "../src/http-app.js";
 import { GROKI_SPEECH } from "../src/groki-skill.js";
 import { SPEECH } from "../src/speech.js";
+import { postGrokiCuento } from "../src/groki-cuentos.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -624,5 +625,44 @@ describe("audio failure speech stays available", () => {
         expect(speechText(json)).toBe(SPEECH.audioFailed);
       },
     );
+  });
+});
+
+describe("CAL-1324 characterization", () => {
+  const bridge = {
+    url: BRIDGE,
+    token: "bridge-token",
+    cfAccessClientId: "cf-id",
+    cfAccessClientSecret: "cf-secret",
+  };
+
+  it("cuento POST treats 429, 503, other errors, and extra keys as failed", async () => {
+    const cases: Array<{ status: number; body: unknown }> = [
+      { status: 429, body: { ok: false, error: "rate_limited" } },
+      { status: 503, body: { ok: false, error: "robot_unavailable" } },
+      { status: 503, body: { ok: false, error: "busy" } },
+      { status: 500, body: { ok: false } },
+      {
+        status: 200,
+        body: {
+          ...cuentoOk({
+            texto: PARTE_1,
+            escuchar: true,
+            fin: false,
+            estado: "en_curso",
+          }),
+          extra: true,
+        },
+      },
+    ];
+    for (const item of cases) {
+      const result = await postGrokiCuento(
+        bridge,
+        { accion: "iniciar", pedido: "normal", repetir: false },
+        6000,
+        async () => new Response(JSON.stringify(item.body), { status: item.status }),
+      );
+      expect(result).toEqual({ ok: false, reason: "failed" });
+    }
   });
 });

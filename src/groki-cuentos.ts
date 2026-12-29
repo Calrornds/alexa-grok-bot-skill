@@ -1,10 +1,6 @@
 import type { RobotBridgeConfig } from "./config.js";
 import { foldSpoken } from "./groki-comandos.js";
-import {
-  bridgeHeaders,
-  grokiBridgeTimeoutMs,
-  parseHttpsUrl,
-} from "./robot-groki.js";
+import { parseHttpsUrl, postGrokiBridge } from "./robot-groki.js";
 
 export const GROKI_CUENTO_RESPUESTA_MAX = 500;
 export const GROKI_CUENTO_NINO_MAX = 40;
@@ -187,28 +183,15 @@ export async function postGrokiCuento(
     return { ok: false, reason: "failed" };
   }
 
-  const requestUrl = new URL("/alexa/cuento", parsed.origin);
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    grokiBridgeTimeoutMs(timeoutMs),
+  const posted = await postGrokiBridge(
+    bridge,
+    "/alexa/cuento",
+    cuentoBody(request),
+    timeoutMs,
+    fetchImpl,
   );
-  try {
-    const response = await fetchImpl(requestUrl, {
-      method: "POST",
-      headers: bridgeHeaders(bridge, true),
-      body: JSON.stringify(cuentoBody(request)),
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (!response.ok) return { ok: false, reason: "failed" };
-    const payload = (await response.json()) as unknown;
-    const parsedPayload = readCuentoPayload(payload);
-    if (!parsedPayload) return { ok: false, reason: "failed" };
-    return parsedPayload;
-  } catch {
-    return { ok: false, reason: "failed" };
-  } finally {
-    clearTimeout(timer);
-  }
+  if (!posted.ok) return { ok: false, reason: "failed" };
+  const parsedPayload = readCuentoPayload(posted.payload);
+  if (!parsedPayload) return { ok: false, reason: "failed" };
+  return parsedPayload;
 }

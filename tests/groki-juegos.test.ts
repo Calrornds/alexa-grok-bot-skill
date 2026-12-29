@@ -10,6 +10,7 @@ import {
 import { GROKI_NAME_VARIANTS } from "../src/groki-comandos.js";
 import { GROKI_SPEECH } from "../src/groki-skill.js";
 import { SPEECH } from "../src/speech.js";
+import { postGrokiJuego, postGrokiTesoro } from "../src/robot-groki.js";
 
 const GROKI_SKILL_ID = "amzn1.ask.skill.groki-skill-id";
 const BOTS_SKILL_ID = "amzn1.ask.skill.test-app-id";
@@ -539,5 +540,40 @@ describe("Groki games on /alexa-groki", () => {
       expect(String(spy.mock.calls[0]![0])).toBe(WEBHOOK);
       expect(SPEECH.welcome).toBe("Chief aquí. ¿Qué necesitas?");
     });
+  });
+});
+
+describe("CAL-1324 characterization", () => {
+  const bridge = {
+    url: BRIDGE,
+    token: "bridge-token",
+    cfAccessClientId: "cf-id",
+    cfAccessClientSecret: "cf-secret",
+  };
+
+  it("juego and tesoro POST map 429, 503, other errors, and invalid payloads", async () => {
+    const cases: Array<{ status: number; body: unknown; reason: string }> = [
+      { status: 429, body: { ok: false, error: "rate_limited" }, reason: "failed" },
+      { status: 503, body: { ok: false, error: "robot_unavailable" }, reason: "unavailable" },
+      { status: 503, body: { ok: false, error: "busy" }, reason: "failed" },
+      { status: 500, body: { ok: false }, reason: "failed" },
+      { status: 200, body: { ok: true }, reason: "failed" },
+    ];
+    for (const item of cases) {
+      const juego = await postGrokiJuego(
+        bridge,
+        { juego: "trivia", resultado: "acierto" },
+        6000,
+        async () => new Response(JSON.stringify(item.body), { status: item.status }),
+      );
+      const tesoro = await postGrokiTesoro(
+        bridge,
+        "muéstrale a Groki algo azul",
+        6000,
+        async () => new Response(JSON.stringify(item.body), { status: item.status }),
+      );
+      expect(juego).toEqual({ ok: false, reason: item.reason });
+      expect(tesoro).toEqual({ ok: false, reason: item.reason });
+    }
   });
 });

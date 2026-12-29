@@ -585,6 +585,91 @@ describe("HTTP /alexa skill application ID check", () => {
   });
 });
 
+describe("CAL-1325 characterization", () => {
+  it("invalid JSON on /alexa and / returns 400 invalid_json", async () => {
+    for (const path of ["/alexa", "/"]) {
+      const res = await handleHttpRequest(
+        new Request(`http://127.0.0.1${path}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{",
+        }),
+        testConfig({ SKILL_APPLICATION_ID: "amzn1.ask.skill.test-app-id" }),
+      );
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe("invalid_json");
+    }
+  });
+
+  it("handler error on /alexa returns 200 with the wake-failed phrase", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation((message) => {
+      if (message === "[alexa] response") {
+        throw new Error("handler failed");
+      }
+    });
+    try {
+      const res = await handleHttpRequest(
+        new Request("http://127.0.0.1/alexa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(loadFixture("launch.json")),
+        }),
+        testConfig({ SKILL_APPLICATION_ID: "amzn1.ask.skill.test-app-id" }),
+      );
+      expect(res.status).toBe(200);
+      expect(speechText(await res.json())).toBe(SPEECH.ackWakeFailed);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("production with no SKILL_APPLICATION_ID rejects POST /", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const config = loadConfig({
+        NODE_ENV: "production",
+        COS_WEBHOOK_URL: "https://example.com/hook",
+        COS_WEBHOOK_KEY: "secret",
+      });
+      const res = await handleHttpRequest(
+        new Request("http://127.0.0.1/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(loadFixture("launch.json")),
+        }),
+        config,
+      );
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe(
+        "skill_id_not_configured",
+      );
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("production config rejects unsigned POST /", async () => {
+    const config = loadConfig({
+      NODE_ENV: "production",
+      COS_WEBHOOK_URL: "https://example.com/hook",
+      COS_WEBHOOK_KEY: "secret",
+      SKILL_APPLICATION_ID: "amzn1.ask.skill.test-app-id",
+    });
+    const res = await handleHttpRequest(
+      new Request("http://127.0.0.1/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(loadFixture("launch.json")),
+      }),
+      config,
+    );
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "invalid_alexa_signature",
+    );
+  });
+});
+
 describe("Cloudflare Worker entry", () => {
   it("maps Worker env to production verify-on config", () => {
     const config = configFromWorkerEnv({

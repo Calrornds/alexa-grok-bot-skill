@@ -828,17 +828,3 @@ async function dispatchGrokiAlexaEnvelope(
   });
 }
 
-export function grokiSkillIdMisconfigured(config: AppConfig): boolean {
-  return config.nodeEnv === "production" && !config.alexaGrokiSkillId;
-}
-
-export function grokiApplicationIdAllowed(
-  config: AppConfig,
-  applicationId: string | undefined,
-): boolean {
-  if (!config.alexaGrokiSkillId) {
-    return config.nodeEnv !== "production";
-  }
-  return applicationId === config.alexaGrokiSkillId;
-}
-

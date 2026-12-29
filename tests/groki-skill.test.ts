@@ -326,6 +326,81 @@ describe("POST /alexa-groki verification", () => {
   });
 });
 
+describe("CAL-1325 characterization", () => {
+  it("invalid JSON on /alexa-groki returns 400 invalid_json", async () => {
+    const res = await handleHttpRequest(
+      new Request("http://127.0.0.1/alexa-groki", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{",
+      }),
+      testConfig(),
+    );
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe("invalid_json");
+  });
+
+  it("missing application id on /alexa-groki returns 400 invalid_application_id", async () => {
+    const envelope = grokiEnvelope({ type: "LaunchRequest" }) as {
+      session?: unknown;
+      context?: unknown;
+    };
+    delete envelope.session;
+    delete envelope.context;
+    const res = await postPath("/alexa-groki", envelope);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "invalid_application_id",
+    );
+  });
+
+  it("handler error on /alexa-groki returns 200 with the bridge-failed phrase", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation((message) => {
+      if (message === "[alexa-groki] response") {
+        throw new Error("handler failed");
+      }
+    });
+    try {
+      const res = await postPath(
+        "/alexa-groki",
+        grokiEnvelope({ type: "LaunchRequest" }),
+      );
+      expect(res.status).toBe(200);
+      expect(speechText(await res.json())).toBe(GROKI_SPEECH.bridgeFailed);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("wrong application id on /alexa-groki returns 400 invalid_application_id", async () => {
+    const res = await postPath(
+      "/alexa-groki",
+      grokiEnvelope({
+        type: "LaunchRequest",
+        applicationId: "amzn1.ask.skill.someone-else",
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "invalid_application_id",
+    );
+  });
+
+  it("the Groki skill id does not open /", async () => {
+    const envelope = loadFixture("launch.json") as {
+      session: { application: { applicationId: string } };
+      context: { System: { application: { applicationId: string } } };
+    };
+    envelope.session.application.applicationId = GROKI_SKILL_ID;
+    envelope.context.System.application.applicationId = GROKI_SKILL_ID;
+    const res = await postPath("/", envelope);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "invalid_application_id",
+    );
+  });
+});
+
 describe("POST /alexa remains the bots skill", () => {
   it("AskIntent on /alexa still mock-wakes Chief and does not hit the Groki bridge accion route", async () => {
     const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));

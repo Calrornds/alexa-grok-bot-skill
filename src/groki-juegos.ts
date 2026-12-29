@@ -153,6 +153,29 @@ export function grokiJuegoAttributes(
   };
 }
 
+export function resumePromptForGame(state: GrokiJuegoState): {
+  speech: string;
+  reprompt: string;
+} {
+  switch (state.juego) {
+    case "trivia": {
+      const pregunta = triviaQuestion(state.turno).pregunta;
+      return { speech: pregunta, reprompt: pregunta };
+    }
+    case "tesoro":
+      return { speech: state.pista, reprompt: state.pista };
+    case "simon":
+      return {
+        speech: `${helpForGame("simon")} ¿Seguimos?`,
+        reprompt: "¿Seguimos?",
+      };
+    default: {
+      const exhaustive: never = state.juego;
+      return exhaustive;
+    }
+  }
+}
+
 export function helpForGame(juego: GrokiJuegoId): string {
   switch (juego) {
     case "simon":

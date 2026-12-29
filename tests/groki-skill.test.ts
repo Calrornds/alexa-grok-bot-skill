@@ -54,6 +54,8 @@ function grokiEnvelope(options: {
   applicationId?: string;
   audioToken?: string;
   audioOffset?: number;
+  deviceId?: string;
+  attributes?: Record<string, unknown>;
 }) {
   const applicationId = options.applicationId ?? GROKI_SKILL_ID;
   const slots: Record<string, { name: string; value?: string }> = {};
@@ -76,9 +78,13 @@ function grokiEnvelope(options: {
     version: "1.0",
     session: {
       application: { applicationId },
+      attributes: options.attributes,
     },
     context: {
-      System: { application: { applicationId } },
+      System: {
+        application: { applicationId },
+        device: options.deviceId ? { deviceId: options.deviceId } : undefined,
+      },
       AudioPlayer: options.audioToken
         ? {
             token: options.audioToken,
@@ -1301,5 +1307,88 @@ describe("CAL-1324 characterization", () => {
       );
       expect(result).toEqual({ ok: false, reason: item.reason });
     }
+  });
+});
+
+describe("CAL-1327 saved pause lookup", () => {
+  const DEVICE = "amzn1.ask.device.test-device";
+  const PAUSA_URL = "https://bridge.example/alexa/pausa";
+
+  it("missing deviceId leaves Resume, Stop, and Cancel as they are with nothing open", async () => {
+    await withFetch(
+      async () => new Response(JSON.stringify({ ok: true, pausa: null }), { status: 200 }),
+      async (spy) => {
+        const resume = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({ intentName: "AMAZON.ResumeIntent" }),
+        );
+        expect(speechText(await resume.json())).toBe(SPEECH.resumeFailed);
+        const stop = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({ intentName: "AMAZON.StopIntent" }),
+        );
+        const stopJson = (await stop.json()) as {
+          response: { directives?: Array<{ type: string }> };
+        };
+        expect(stopJson.response.directives).toEqual([{ type: "AudioPlayer.Stop" }]);
+        expect(spy.mock.calls.some((call) => String(call[0]) === PAUSA_URL)).toBe(
+          false,
+        );
+      },
+    );
+  });
+
+  it("a failed pause read leaves Resume as it is with nothing open", async () => {
+    await withFetch(
+      async (input) => {
+        if (String(input) === PAUSA_URL) {
+          return new Response("nope", { status: 500 });
+        }
+        return new Response("{}", { status: 200 });
+      },
+      async () => {
+        const resume = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({
+            intentName: "AMAZON.ResumeIntent",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(speechText(await resume.json())).toBe(SPEECH.resumeFailed);
+      },
+    );
+  });
+
+  it("LaunchRequest does not resume a saved pause", async () => {
+    await withFetch(
+      async (input) => {
+        if (String(input) === PAUSA_URL) {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              pausa: {
+                tipo: "juego",
+                juego: "trivia",
+                turno: 0,
+                puntaje: 0,
+                pista: "0",
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("{}", { status: 200 });
+      },
+      async (spy) => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({ type: "LaunchRequest", deviceId: DEVICE }),
+        );
+        expect(speechText(await res.json())).toBe(GROKI_SPEECH.welcome);
+        expect(spy.mock.calls.some((call) => String(call[0]) === PAUSA_URL)).toBe(
+          false,
+        );
+      },
+    );
   });
 });

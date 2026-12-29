@@ -10,9 +10,11 @@ import {
   fetchGrokiCanciones,
   postGrokiAccion,
   postGrokiActividad,
+  postGrokiPausa,
   postGrokiPedido,
   type GrokiActividadRequest,
   type GrokiActividadResult,
+  type GrokiPausa,
   type GrokiPedidoTipo,
 } from "./robot-groki.js";
 import {
@@ -30,7 +32,9 @@ import {
   parseGrokiGameStart,
   playGrokiGameTurn,
   readGrokiJuegoState,
+  resumePromptForGame,
   startGrokiGame,
+  type GrokiJuegoState,
   type GrokiJuegoTurnResult,
 } from "./groki-juegos.js";
 import { resumeBridgeAudio } from "./robot-audio.js";
@@ -61,6 +65,7 @@ export type GrokiAlexaEnvelope = {
   context?: {
     System?: {
       application?: { applicationId?: string };
+      device?: { deviceId?: string };
     };
     AudioPlayer?: {
       token?: string;
@@ -101,6 +106,8 @@ export const GROKI_SPEECH = {
   askNombre: "Di soy y luego tu nombre.",
   needOpenActividad: "Primero hay que abrir la actividad.",
   cuentoFailed: "No pude leer el cuento.",
+  paused: "En pausa.",
+  pauseSaveFailed: "No pude guardar la pausa. Seguimos aquí.",
 } as const;
 
 const GROKI_PEDIDO_TEXTO_MAX = 240;
@@ -566,6 +573,250 @@ async function pauseCuento(
   return runCuento(config, { accion: "pausar", sesion: sesion.sesion });
 }
 
+function readDeviceId(envelope: GrokiAlexaEnvelope): string | undefined {
+  const deviceId = envelope.context?.System?.device?.deviceId;
+  if (typeof deviceId !== "string") return undefined;
+  if (deviceId.length < 1 || deviceId.length > 256) return undefined;
+  return deviceId;
+}
+
+function isLifecycleIntent(intentName: string): boolean {
+  return (
+    intentName === "AMAZON.PauseIntent" ||
+    intentName === "AMAZON.StopIntent" ||
+    intentName === "AMAZON.CancelIntent" ||
+    intentName === "AMAZON.ResumeIntent"
+  );
+}
+
+function keepGame(
+  state: GrokiJuegoState,
+  speech: string,
+  reprompt: string,
+): SkillEnvelope {
+  const envelope = speechSkillResponse(speech, { endSession: false, reprompt });
+  envelope.sessionAttributes = grokiJuegoAttributes(state);
+  return envelope;
+}
+
+function pauseFailed(state: GrokiJuegoState | undefined, espera: GrokiActividadEspera | undefined): SkillEnvelope {
+  if (state) {
+    return keepGame(state, GROKI_SPEECH.pauseSaveFailed, GROKI_SPEECH.pauseSaveFailed);
+  }
+  if (espera) {
+    return keepActividad(GROKI_SPEECH.pauseSaveFailed, espera);
+  }
+  return speechSkillResponse(GROKI_SPEECH.pauseSaveFailed, {
+    endSession: false,
+    reprompt: GROKI_SPEECH.help,
+  });
+}
+
+async function forgetPausa(
+  config: AppConfig,
+  envelope: GrokiAlexaEnvelope,
+): Promise<void> {
+  const aparato = readDeviceId(envelope);
+  if (!aparato) return;
+  await postGrokiPausa(
+    config.robotBridge,
+    { accion: "borrar", aparato },
+    config.cosWebhookTimeoutMs,
+  );
+}
+
+async function savePausa(
+  config: AppConfig,
+  envelope: GrokiAlexaEnvelope,
+  pausa: GrokiPausa,
+): Promise<boolean> {
+  const aparato = readDeviceId(envelope);
+  if (!aparato) return false;
+  const saved = await postGrokiPausa(
+    config.robotBridge,
+    { accion: "guardar", aparato, pausa },
+    config.cosWebhookTimeoutMs,
+  );
+  return saved.ok;
+}
+
+async function readPausa(
+  config: AppConfig,
+  envelope: GrokiAlexaEnvelope,
+): Promise<GrokiPausa | null | undefined> {
+  const aparato = readDeviceId(envelope);
+  if (!aparato) return undefined;
+  const leido = await postGrokiPausa(
+    config.robotBridge,
+    { accion: "leer", aparato },
+    config.cosWebhookTimeoutMs,
+  );
+  if (!leido.ok) return undefined;
+  return leido.pausa;
+}
+
+function resumeGameEnvelope(state: GrokiJuegoState): SkillEnvelope {
+  const prompt = resumePromptForGame(state);
+  return keepGame(state, prompt.speech, prompt.reprompt);
+}
+
+async function finishSavedActividad(
+  config: AppConfig,
+  envelope: GrokiAlexaEnvelope,
+): Promise<SkillEnvelope> {
+  const result = await postGrokiActividad(
+    config.robotBridge,
+    { accion: "salir" },
+    config.cosWebhookTimeoutMs,
+  );
+  await forgetPausa(config, envelope);
+  if (!result.ok) {
+    switch (result.reason) {
+      case "unavailable":
+        return speechSkillResponse(GROKI_SPEECH.robotUnavailable, {
+          endSession: true,
+        });
+      case "rate_limited":
+        return speechSkillResponse(GROKI_SPEECH.pedidoRateLimited, {
+          endSession: true,
+        });
+      case "unconfigured":
+      case "failed":
+        return speechSkillResponse(GROKI_SPEECH.bridgeFailed, {
+          endSession: true,
+        });
+      default: {
+        const exhaustive: never = result.reason;
+        return exhaustive;
+      }
+    }
+  }
+  return speakActividad(result);
+}
+
+async function nothingOpenLifecycle(
+  config: AppConfig,
+  envelope: GrokiAlexaEnvelope,
+  intentName: string,
+): Promise<SkillEnvelope> {
+  if (
+    intentName === "AMAZON.PauseIntent" ||
+    intentName === "AMAZON.StopIntent" ||
+    intentName === "AMAZON.CancelIntent"
+  ) {
+    return stopSkillResponse();
+  }
+  return resumeGrokiPlayback(config, envelope);
+}
+
+async function handleGrokiLifecycle(
+  config: AppConfig,
+  envelope: GrokiAlexaEnvelope,
+  intentName: string,
+): Promise<SkillEnvelope> {
+  const cuentoSesion = readGrokiCuentoSesion(envelope.session?.attributes);
+  if (cuentoSesion) {
+    if (intentName === "AMAZON.ResumeIntent") {
+      return continueCuento(config, cuentoSesion, spokenFromRequest(envelope));
+    }
+    return pauseCuento(config, cuentoSesion);
+  }
+
+  const gameState = readGrokiJuegoState(envelope.session?.attributes);
+  if (gameState) {
+    if (intentName === "AMAZON.PauseIntent") {
+      const saved = await savePausa(config, envelope, {
+        tipo: "juego",
+        juego: gameState.juego,
+        turno: gameState.turno,
+        puntaje: gameState.puntaje,
+        pista: gameState.pista,
+      });
+      if (!saved) return pauseFailed(gameState, undefined);
+      return speechSkillResponse(GROKI_SPEECH.paused, { endSession: true });
+    }
+    if (intentName === "AMAZON.ResumeIntent") {
+      return resumeGameEnvelope(gameState);
+    }
+    return juegoEnvelope(await playGrokiGameTurn(config, gameState, "para"));
+  }
+
+  const actividadEspera = readGrokiActividadEspera(envelope.session?.attributes);
+  if (actividadEspera) {
+    if (intentName === "AMAZON.PauseIntent") {
+      const saved = await savePausa(config, envelope, {
+        tipo: "actividad",
+        espera: actividadEspera,
+      });
+      if (!saved) return pauseFailed(undefined, actividadEspera);
+      return speechSkillResponse(GROKI_SPEECH.paused, { endSession: true });
+    }
+    if (intentName === "AMAZON.ResumeIntent") {
+      return keepActividad(actividadAsk(actividadEspera), actividadEspera);
+    }
+    return finishSavedActividad(config, envelope);
+  }
+
+  const saved = await readPausa(config, envelope);
+  if (!saved) {
+    return nothingOpenLifecycle(config, envelope, intentName);
+  }
+
+  if (intentName === "AMAZON.PauseIntent") {
+    return speechSkillResponse(GROKI_SPEECH.paused, { endSession: true });
+  }
+
+  if (intentName === "AMAZON.ResumeIntent") {
+    if (saved.tipo === "juego") {
+      await forgetPausa(config, envelope);
+      return resumeGameEnvelope(saved);
+    }
+    const estado = await postGrokiActividad(
+      config.robotBridge,
+      { accion: "estado" },
+      config.cosWebhookTimeoutMs,
+    );
+    if (!estado.ok) {
+      switch (estado.reason) {
+        case "unavailable":
+          return speechSkillResponse(GROKI_SPEECH.robotUnavailable, {
+            endSession: true,
+          });
+        case "rate_limited":
+          return speechSkillResponse(GROKI_SPEECH.pedidoRateLimited, {
+            endSession: true,
+          });
+        case "unconfigured":
+        case "failed":
+          return speechSkillResponse(GROKI_SPEECH.bridgeFailed, {
+            endSession: true,
+          });
+        default: {
+          const exhaustive: never = estado.reason;
+          return exhaustive;
+        }
+      }
+    }
+    if (estado.estado !== "abierta") {
+      await forgetPausa(config, envelope);
+      return resumeGrokiPlayback(config, envelope);
+    }
+    await forgetPausa(config, envelope);
+    return keepActividad(
+      `${estado.decir} ${actividadAsk(saved.espera)}`,
+      saved.espera,
+    );
+  }
+
+  if (saved.tipo === "juego") {
+    await forgetPausa(config, envelope);
+    return juegoEnvelope(
+      await playGrokiGameTurn(config, saved, "para"),
+    );
+  }
+  return finishSavedActividad(config, envelope);
+}
+
 function keepActividadSession(
   result: SkillEnvelope,
   envelope: GrokiAlexaEnvelope,
@@ -628,35 +879,18 @@ async function dispatchGrokiAlexaEnvelope(
   const gameState = readGrokiJuegoState(envelope.session?.attributes);
 
   if (type === "IntentRequest") {
+    if (isLifecycleIntent(intentName)) {
+      return handleGrokiLifecycle(config, envelope, intentName);
+    }
+
     if (cuentoSesion) {
-      if (
-        intentName === "AMAZON.PauseIntent" ||
-        intentName === "AMAZON.StopIntent" ||
-        intentName === "AMAZON.CancelIntent" ||
-        intentName === "AMAZON.NavigateHomeIntent"
-      ) {
+      if (intentName === "AMAZON.NavigateHomeIntent") {
         return pauseCuento(config, cuentoSesion);
       }
       if (intentName === "AMAZON.HelpIntent") {
         return keepCuento(cuentoSesion, cuentoSesion.pregunta);
       }
       return continueCuento(config, cuentoSesion, spokenFromRequest(envelope));
-    }
-
-    if (intentName === "AMAZON.StopIntent" && gameState) {
-      return juegoEnvelope(await playGrokiGameTurn(config, gameState, "para"));
-    }
-
-    if (
-      intentName === "AMAZON.PauseIntent" ||
-      intentName === "AMAZON.StopIntent" ||
-      intentName === "AMAZON.CancelIntent"
-    ) {
-      return stopSkillResponse();
-    }
-
-    if (intentName === "AMAZON.ResumeIntent") {
-      return resumeGrokiPlayback(config, envelope);
     }
 
     const actividadEspera = readGrokiActividadEspera(envelope.session?.attributes);
@@ -743,7 +977,13 @@ async function dispatchGrokiAlexaEnvelope(
     }
 
     if (intentName === "GrokiActividadIntent") {
-      return runActividad(config, { accion: "abrir" });
+      const opened = await postGrokiActividad(
+        config.robotBridge,
+        { accion: "abrir" },
+        config.cosWebhookTimeoutMs,
+      );
+      if (opened.ok) await forgetPausa(config, envelope);
+      return speakActividad(opened);
     }
     if (intentName === "GrokiActividadEstadoIntent") {
       return runActividad(config, { accion: "estado" });
@@ -814,12 +1054,23 @@ async function dispatchGrokiAlexaEnvelope(
             ? "tesoro"
             : parseGrokiGameStart(spoken);
     if (started) {
-      return juegoEnvelope(await startGrokiGame(config, started));
+      const startedGame = juegoEnvelope(await startGrokiGame(config, started));
+      if (startedGame.sessionAttributes?.juego) {
+        await forgetPausa(config, envelope);
+      }
+      return startedGame;
     }
     if (gameState) {
       return juegoEnvelope(await playGrokiGameTurn(config, gameState, spoken));
     }
-    return dispatchCommand(config, commandFromIntent(intentName, spoken));
+    const commanded = await dispatchCommand(
+      config,
+      commandFromIntent(intentName, spoken),
+    );
+    if (commanded.sessionAttributes?.grokiCuentoSesion) {
+      await forgetPausa(config, envelope);
+    }
+    return commanded;
   }
 
   return speechSkillResponse(GROKI_SPEECH.unrecognized, {

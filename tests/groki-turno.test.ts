@@ -17,6 +17,12 @@ const DEVICE = "amzn1.ask.device.TESTDEVICE";
 const SESION_ATTR = "grokiConversacionSesion";
 const ASK = "¿Qué hago?";
 const WAIT = "El puente no me respondió. Di sigue para ver si ya está.";
+const PAUSE_FAILED =
+  "No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.";
+const NO_DEVICE = "No pude abrir la conversación.";
+const CONFIRM_REPROMPT = "¿Sí o no?";
+const CUENTO_URL = "https://bridge.example/alexa/cuento";
+const PAUSA_URL = "https://bridge.example/alexa/pausa";
 
 function testConfig(overrides: Record<string, string | undefined> = {}) {
   return loadConfig({
@@ -674,6 +680,9 @@ describe("Groki multi-turn conversation", () => {
         );
         expect(speechText(asked.json)).toBe("¿Lo envío?");
         expect(asked.json.response.shouldEndSession).toBe(false);
+        expect(asked.json.response.reprompt?.outputSpeech?.text).toBe(
+          CONFIRM_REPROMPT,
+        );
         const confirmed = await postGroki(
           grokiEnvelope({
             intentName: "AMAZON.YesIntent",
@@ -848,50 +857,56 @@ describe("Groki multi-turn conversation", () => {
         );
         expect(bodies[0]).toMatchObject({ accion: "seguir", respuesta: "sí" });
         expect(bodies[1]).toMatchObject({ accion: "seguir", respuesta: "no" });
+        expect(callsTo(spy, "/alexa/turno")).toHaveLength(0);
       },
     );
   });
 
   it("outside conversation, yes and no play as game answers", async () => {
-    vi.spyOn(Math, "random").mockReturnValue(0);
-    await withFetch(
-      async (_input, init) => {
-        const body = JSON.parse(String(init?.body ?? "{}")) as {
-          orden?: string;
-        };
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            juego: "simon",
-            orden: body.orden,
-            equivoco: false,
-          }),
-          { status: 200 },
-        );
-      },
-      async () => {
-        const start = await postGroki(
-          grokiEnvelope({ intentName: "GrokiSimonIntent" }),
-        );
-        expect(start.json.sessionAttributes?.juego).toBe("simon");
-        const no = await postGroki(
-          grokiEnvelope({
-            intentName: "AMAZON.NoIntent",
-            attributes: start.json.sessionAttributes,
-          }),
-        );
-        expect(speechText(no.json)).toMatch(/Di sí para seguir/);
-        expect(no.json.sessionAttributes?.turno).toBe(1);
-        const yes = await postGroki(
-          grokiEnvelope({
-            intentName: "AMAZON.YesIntent",
-            attributes: start.json.sessionAttributes,
-          }),
-        );
-        expect(speechText(yes.json)).not.toMatch(/Di sí para seguir/);
-        expect(yes.json.sessionAttributes?.turno).toBe(2);
-      },
-    );
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      await withFetch(
+        async (_input, init) => {
+          const body = JSON.parse(String(init?.body ?? "{}")) as {
+            orden?: string;
+          };
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              juego: "simon",
+              orden: body.orden,
+              equivoco: false,
+            }),
+            { status: 200 },
+          );
+        },
+        async (spy) => {
+          const start = await postGroki(
+            grokiEnvelope({ intentName: "GrokiSimonIntent" }),
+          );
+          expect(start.json.sessionAttributes?.juego).toBe("simon");
+          const no = await postGroki(
+            grokiEnvelope({
+              intentName: "AMAZON.NoIntent",
+              attributes: start.json.sessionAttributes,
+            }),
+          );
+          expect(speechText(no.json)).toMatch(/Di sí para seguir/);
+          expect(no.json.sessionAttributes?.turno).toBe(1);
+          const yes = await postGroki(
+            grokiEnvelope({
+              intentName: "AMAZON.YesIntent",
+              attributes: start.json.sessionAttributes,
+            }),
+          );
+          expect(speechText(yes.json)).not.toMatch(/Di sí para seguir/);
+          expect(yes.json.sessionAttributes?.turno).toBe(2);
+          expect(callsTo(spy, "/alexa/turno")).toHaveLength(0);
+        },
+      );
+    } finally {
+      random.mockRestore();
+    }
   });
 
   it("outside conversation, yes and no answer an open activity", async () => {
@@ -925,13 +940,18 @@ describe("Groki multi-turn conversation", () => {
             attributes: { grokiActividadEspera: "respuesta" },
           }),
         );
-        expect(speechText(yes.json)).toContain("sí");
-        expect(speechText(no.json)).toContain("no");
+        expect(speechText(yes.json)).toBe(
+          "actividad sí Di respondo y luego tu respuesta.",
+        );
+        expect(speechText(no.json)).toBe(
+          "actividad no Di respondo y luego tu respuesta.",
+        );
         const bodies = callsTo(spy, "/alexa/actividad").map((call) =>
           JSON.parse(String((call[1] as RequestInit).body)),
         );
         expect(bodies[0]).toEqual({ accion: "responder", texto: "sí" });
         expect(bodies[1]).toEqual({ accion: "responder", texto: "no" });
+        expect(callsTo(spy, "/alexa/turno")).toHaveLength(0);
       },
     );
   });
@@ -967,26 +987,39 @@ describe("Groki multi-turn conversation", () => {
             attributes: { grokiActividadEspera: "nombre" },
           }),
         );
-        expect(speechText(yes.json)).toContain("sí");
-        expect(speechText(no.json)).toContain("no");
+        expect(speechText(yes.json)).toBe(
+          "unido sí Di respondo y luego tu respuesta.",
+        );
+        expect(speechText(no.json)).toBe(
+          "unido no Di respondo y luego tu respuesta.",
+        );
         const bodies = callsTo(spy, "/alexa/actividad").map((call) =>
           JSON.parse(String((call[1] as RequestInit).body)),
         );
         expect(bodies[0]).toEqual({ accion: "unirse", perfil: "sí" });
         expect(bodies[1]).toEqual({ accion: "unirse", perfil: "no" });
+        expect(callsTo(spy, "/alexa/turno")).toHaveLength(0);
       },
     );
   });
 
   it("outside conversation, yes and no are unrecognized", async () => {
-    const yes = await postGroki(
-      grokiEnvelope({ intentName: "AMAZON.YesIntent" }),
+    await withFetch(
+      async () => new Response("{}", { status: 500 }),
+      async (spy) => {
+        const yes = await postGroki(
+          grokiEnvelope({ intentName: "AMAZON.YesIntent" }),
+        );
+        const no = await postGroki(
+          grokiEnvelope({ intentName: "AMAZON.NoIntent" }),
+        );
+        expect(yes.json.response.shouldEndSession).toBe(false);
+        expect(no.json.response.shouldEndSession).toBe(false);
+        expect(speechText(yes.json)).toMatch(/No te entendí/);
+        expect(speechText(no.json)).toMatch(/No te entendí/);
+        expect(callsTo(spy, "/alexa/turno")).toHaveLength(0);
+      },
     );
-    const no = await postGroki(grokiEnvelope({ intentName: "AMAZON.NoIntent" }));
-    expect(yes.json.response.shouldEndSession).toBe(false);
-    expect(no.json.response.shouldEndSession).toBe(false);
-    expect(speechText(yes.json)).toMatch(/No te entendí/);
-    expect(speechText(no.json)).toMatch(/No te entendí/);
   });
 
   it("outside conversation, pedido still posts to /alexa/pedido", async () => {
@@ -1096,5 +1129,340 @@ describe("Groki conversation interaction model", () => {
     ]) {
       expect(values).toContain(sample);
     }
+  });
+});
+
+function cuentoPauseOk(): Record<string, unknown> {
+  return {
+    ok: true,
+    sesion: "cuento-1",
+    estado: "pausado",
+    texto: "Pausamos el cuento.",
+    escuchar: false,
+    fin: true,
+    parte: 1,
+  };
+}
+
+function onlyConversation(
+  attributes: Record<string, unknown> | undefined,
+  sesion: string,
+): void {
+  expect(attributes).toEqual({ [SESION_ATTR]: sesion });
+}
+
+describe("Groki conversation opens after pausing what is already open", () => {
+  it("conversemos during a story pauses the story, opens conversation, and the next turn posts /alexa/turno", async () => {
+    await withFetch(
+      async (input) => {
+        const url = String(input);
+        if (url === CUENTO_URL) {
+          return new Response(JSON.stringify(cuentoPauseOk()), { status: 200 });
+        }
+        if (url === TURNO_URL) {
+          return new Response(JSON.stringify(turnoOk("Sigo en la charla.")), {
+            status: 200,
+          });
+        }
+        return new Response("{}", { status: 500 });
+      },
+      async (spy) => {
+        const opened = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiConversarIntent",
+            attributes: {
+              grokiCuentoSesion: "cuento-1",
+              grokiCuentoPregunta: "¿Sigo?",
+            },
+          }),
+        );
+        const sesion = String(opened.json.sessionAttributes?.[SESION_ATTR]);
+        expect(speechText(opened.json)).toBe(ASK);
+        expect(opened.json.response.shouldEndSession).toBe(false);
+        onlyConversation(opened.json.sessionAttributes, sesion);
+        expect(
+          JSON.parse(String((callsTo(spy, "/alexa/cuento")[0]![1] as RequestInit).body)),
+        ).toEqual({ accion: "pausar", sesion: "cuento-1" });
+        const next = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiCaptureIntent",
+            SearchQuery: "qué hay hoy",
+            attributes: opened.json.sessionAttributes,
+          }),
+        );
+        expect(speechText(next.json)).toBe("Sigo en la charla.");
+        expect(turnoBodies(spy)).toEqual([
+          { sesion, aparato: DEVICE, texto: "qué hay hoy" },
+        ]);
+      },
+    );
+  });
+
+  it("conversemos during a game saves the game pause, opens conversation, and the next turn posts /alexa/turno", async () => {
+    await withFetch(
+      async (input) => {
+        const url = String(input);
+        if (url === PAUSA_URL) {
+          return new Response(JSON.stringify({ ok: true, pausa: null }), {
+            status: 200,
+          });
+        }
+        if (url === TURNO_URL) {
+          return new Response(JSON.stringify(turnoOk("Seguimos hablando.")), {
+            status: 200,
+          });
+        }
+        return new Response("{}", { status: 500 });
+      },
+      async (spy) => {
+        const opened = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiConversarIntent",
+            attributes: {
+              juego: "trivia",
+              turno: 2,
+              puntaje: 1,
+              pista: "0",
+            },
+          }),
+        );
+        const sesion = String(opened.json.sessionAttributes?.[SESION_ATTR]);
+        expect(speechText(opened.json)).toBe(ASK);
+        onlyConversation(opened.json.sessionAttributes, sesion);
+        expect(
+          JSON.parse(String((callsTo(spy, "/alexa/pausa")[0]![1] as RequestInit).body)),
+        ).toEqual({
+          accion: "guardar",
+          aparato: DEVICE,
+          pausa: {
+            tipo: "juego",
+            juego: "trivia",
+            turno: 2,
+            puntaje: 1,
+            pista: "0",
+          },
+        });
+        const next = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiCaptureIntent",
+            SearchQuery: "prende la tele",
+            attributes: opened.json.sessionAttributes,
+          }),
+        );
+        expect(speechText(next.json)).toBe("Seguimos hablando.");
+        expect(turnoBodies(spy)).toEqual([
+          { sesion, aparato: DEVICE, texto: "prende la tele" },
+        ]);
+      },
+    );
+  });
+
+  it("conversemos during an activity wait saves the wait, opens conversation without grokiActividadEspera, and the next turn posts /alexa/turno", async () => {
+    await withFetch(
+      async (input) => {
+        const url = String(input);
+        if (url === PAUSA_URL) {
+          return new Response(JSON.stringify({ ok: true, pausa: null }), {
+            status: 200,
+          });
+        }
+        if (url === TURNO_URL) {
+          return new Response(JSON.stringify(turnoOk("Dime.")), { status: 200 });
+        }
+        return new Response("{}", { status: 500 });
+      },
+      async (spy) => {
+        const opened = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiConversarIntent",
+            attributes: { grokiActividadEspera: "respuesta" },
+          }),
+        );
+        const sesion = String(opened.json.sessionAttributes?.[SESION_ATTR]);
+        expect(speechText(opened.json)).toBe(ASK);
+        onlyConversation(opened.json.sessionAttributes, sesion);
+        expect(opened.json.sessionAttributes?.grokiActividadEspera).toBeUndefined();
+        expect(
+          JSON.parse(String((callsTo(spy, "/alexa/pausa")[0]![1] as RequestInit).body)),
+        ).toEqual({
+          accion: "guardar",
+          aparato: DEVICE,
+          pausa: { tipo: "actividad", espera: "respuesta" },
+        });
+        const next = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiCaptureIntent",
+            SearchQuery: "ocho",
+            attributes: opened.json.sessionAttributes,
+          }),
+        );
+        expect(speechText(next.json)).toBe("Dime.");
+        expect(turnoBodies(spy)).toEqual([
+          { sesion, aparato: DEVICE, texto: "ocho" },
+        ]);
+        expect(callsTo(spy, "/alexa/actividad")).toHaveLength(0);
+      },
+    );
+  });
+
+  it("if the story pause fails, conversation stays closed and the story attributes remain", async () => {
+    await withFetch(
+      async () => new Response("nope", { status: 500 }),
+      async (spy) => {
+        const opened = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiConversarIntent",
+            attributes: {
+              grokiCuentoSesion: "cuento-1",
+              grokiCuentoPregunta: "¿Sigo?",
+            },
+          }),
+        );
+        expect(speechText(opened.json)).toBe(PAUSE_FAILED);
+        expect(opened.json.response.shouldEndSession).toBe(false);
+        expect(opened.json.sessionAttributes).toEqual({
+          grokiCuentoSesion: "cuento-1",
+          grokiCuentoPregunta: "¿Sigo?",
+        });
+        expect(callsTo(spy, "/alexa/turno")).toHaveLength(0);
+      },
+    );
+  });
+
+  it("if the game pause fails, conversation stays closed and the game stays open", async () => {
+    await withFetch(
+      async () => new Response("nope", { status: 500 }),
+      async (spy) => {
+        const opened = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiConversarIntent",
+            attributes: {
+              juego: "trivia",
+              turno: 2,
+              puntaje: 1,
+              pista: "0",
+            },
+          }),
+        );
+        expect(speechText(opened.json)).toBe(PAUSE_FAILED);
+        expect(opened.json.response.shouldEndSession).toBe(false);
+        expect(opened.json.sessionAttributes).toEqual({
+          juego: "trivia",
+          turno: 2,
+          puntaje: 1,
+          pista: "0",
+        });
+        expect(callsTo(spy, "/alexa/turno")).toHaveLength(0);
+      },
+    );
+  });
+
+  it("if the activity pause fails, conversation stays closed and the wait remains", async () => {
+    await withFetch(
+      async () => new Response("nope", { status: 500 }),
+      async (spy) => {
+        const opened = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiConversarIntent",
+            attributes: { grokiActividadEspera: "nombre" },
+          }),
+        );
+        expect(speechText(opened.json)).toBe(PAUSE_FAILED);
+        expect(opened.json.response.shouldEndSession).toBe(false);
+        expect(opened.json.sessionAttributes).toEqual({
+          grokiActividadEspera: "nombre",
+        });
+        expect(callsTo(spy, "/alexa/turno")).toHaveLength(0);
+      },
+    );
+  });
+
+  it("without deviceId, conversemos keeps an open story and does not pause", async () => {
+    await withFetch(
+      async () => new Response("{}", { status: 500 }),
+      async (spy) => {
+        const opened = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiConversarIntent",
+            deviceId: null,
+            attributes: {
+              grokiCuentoSesion: "cuento-1",
+              grokiCuentoPregunta: "¿Sigo?",
+            },
+          }),
+        );
+        expect(speechText(opened.json)).toBe(NO_DEVICE);
+        expect(opened.json.response.shouldEndSession).toBe(false);
+        expect(opened.json.sessionAttributes).toEqual({
+          grokiCuentoSesion: "cuento-1",
+          grokiCuentoPregunta: "¿Sigo?",
+        });
+        expect(spy).toHaveBeenCalledTimes(0);
+      },
+    );
+  });
+
+  it("a confirmation reply reasks with a short yes-or-no prompt, and a normal reply still reasks Qué hago", async () => {
+    await withFetch(
+      async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { texto?: string };
+        if (body.texto === "hola") {
+          return new Response(JSON.stringify(turnoOk("Hola, sigo aquí.")), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify(turnoOk("¿Lo envío?", true, true)), {
+          status: 200,
+        });
+      },
+      async () => {
+        const opened = await openConversation();
+        const normal = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiCaptureIntent",
+            SearchQuery: "hola",
+            attributes: opened.attributes,
+          }),
+        );
+        expect(speechText(normal.json)).toBe("Hola, sigo aquí.");
+        expect(normal.json.response.reprompt?.outputSpeech?.text).toBe(ASK);
+        const asked = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiCaptureIntent",
+            SearchQuery: "dile a un bot que revise",
+            attributes: normal.json.sessionAttributes,
+          }),
+        );
+        expect(speechText(asked.json)).toBe("¿Lo envío?");
+        expect(asked.json.response.reprompt?.outputSpeech?.text).toBe(
+          CONFIRM_REPROMPT,
+        );
+      },
+    );
+  });
+
+  it("keeps one turn timeout, one timeout clip, and one sesion pattern", () => {
+    const turno = readFileSync(
+      join(__dirname, "..", "src/groki-turno.ts"),
+      "utf8",
+    );
+    const robot = readFileSync(
+      join(__dirname, "..", "src/robot-groki.ts"),
+      "utf8",
+    );
+    const skill = readFileSync(
+      join(__dirname, "..", "src/groki-skill.ts"),
+      "utf8",
+    );
+    expect(turno.includes("GROKI_TURNO_TIMEOUT_MS")).toBe(false);
+    expect(turno.includes("function grokiTurnoTimeoutMs")).toBe(false);
+    expect(robot.includes("export const GROKI_TURNO_TIMEOUT_MS = 6000")).toBe(
+      true,
+    );
+    expect(robot.split("function grokiTurnoTimeoutMs").length - 1).toBe(1);
+    expect(skill.includes("function grokiTurnoTimeoutMs")).toBe(false);
+    expect(robot.includes("/^[A-Za-z0-9_-]{1,64}$/")).toBe(true);
+    expect(turno.includes("/^[A-Za-z0-9_-]{1,64}$/")).toBe(false);
+    expect(robot.split("/^[A-Za-z0-9_-]{1,64}$/").length - 1).toBe(1);
   });
 });

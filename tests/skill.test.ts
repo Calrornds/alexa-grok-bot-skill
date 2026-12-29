@@ -889,10 +889,17 @@ describe("robot music station", () => {
       };
       envelope.request.intent.name = name;
       const result = await handleAlexaRequest(testConfig(), envelope);
+      expect(result.response.shouldEndSession).toBe(true);
       expect(
         (result.response as { directives?: Array<{ type: string }> }).directives,
       ).toEqual([{ type: "AudioPlayer.Stop" }]);
     }
+  });
+
+  it("LaunchRequest speaks through the shared speech envelope", async () => {
+    const result = await handleAlexaRequest(testConfig(), loadFixture("launch.json"));
+    expect(speechText(result)).toBe(SPEECH.welcome);
+    expect(result.response.shouldEndSession).toBe(false);
   });
 
   it("ResumeIntent replays the last validated token and offset", async () => {

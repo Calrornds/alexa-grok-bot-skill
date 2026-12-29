@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/config.js";
 import { handleHttpRequest } from "../src/http-app.js";
 import {
+  GROKI_JUEGO_SPEECH,
   parseGrokiGameStart,
   TRIVIA_QUESTIONS,
   triviaAnswerMatches,
 } from "../src/groki-juegos.js";
 import { GROKI_NAME_VARIANTS } from "../src/groki-comandos.js";
+import { GROKI_SPEECH } from "../src/groki-skill.js";
 import { SPEECH } from "../src/speech.js";
 
 const GROKI_SKILL_ID = "amzn1.ask.skill.groki-skill-id";
@@ -132,6 +134,13 @@ describe("game start phrases", () => {
       expect(parseGrokiGameStart(`trivia con ${name}`)).toBe("trivia");
     },
   );
+
+  it("game bridge errors keep the same spoken phrases as the Groki skill", () => {
+    expect(GROKI_JUEGO_SPEECH.unavailable).toBe(GROKI_SPEECH.robotUnavailable);
+    expect(GROKI_JUEGO_SPEECH.failed).toBe(GROKI_SPEECH.bridgeFailed);
+    expect(GROKI_JUEGO_SPEECH.unavailable).toBe("Groki no está conectado.");
+    expect(GROKI_JUEGO_SPEECH.failed).toBe("No pude hablar con Groki.");
+  });
 });
 
 describe("Groki games on /alexa-groki", () => {

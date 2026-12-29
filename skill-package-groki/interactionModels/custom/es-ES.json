@@ -253,6 +253,18 @@
           ]
         },
         {
+          "name": "GrokiConversarIntent",
+          "slots": [],
+          "samples": [
+            "conversemos",
+            "hablemos",
+            "conversemos con groki",
+            "hablemos con groki",
+            "quiero conversar con groki",
+            "quiero hablar con groki"
+          ]
+        },
+        {
           "name": "GrokiCaptureIntent",
           "slots": [{ "name": "SearchQuery", "type": "RESPUESTA_GROKI" }],
           "samples": [
@@ -268,7 +280,9 @@
         { "name": "AMAZON.CancelIntent", "samples": [] },
         { "name": "AMAZON.HelpIntent", "samples": [] },
         { "name": "AMAZON.StopIntent", "samples": [] },
-        { "name": "AMAZON.NavigateHomeIntent", "samples": [] }
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] },
+        { "name": "AMAZON.YesIntent", "samples": [] },
+        { "name": "AMAZON.NoIntent", "samples": [] }
       ],
       "types": [
         {
@@ -326,7 +340,14 @@
             { "name": { "value": "siéntate" } },
             { "name": { "value": "saca una foto" } },
             { "name": { "value": "simón dice" } },
-            { "name": { "value": "juguemos trivia" } }
+            { "name": { "value": "juguemos trivia" } },
+            { "name": { "value": "gracias" } },
+            { "name": { "value": "chau" } },
+            { "name": { "value": "hola gemi" } },
+            { "name": { "value": "hola groki" } },
+            { "name": { "value": "prende la tele" } },
+            { "name": { "value": "qué hay hoy" } },
+            { "name": { "value": "qué dijeron los bots" } }
           ]
         }
       ]

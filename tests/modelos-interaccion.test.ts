@@ -143,4 +143,16 @@ describe("interaction model slot rules", () => {
       );
     },
   );
+
+  it("Groki model includes conversation, yes, and no intents", () => {
+    const model = loadModel(
+      "skill-package-groki/interactionModels/custom/es-ES.json",
+    );
+    const names = model.interactionModel.languageModel.intents.map(
+      (intent) => intent.name,
+    );
+    expect(names).toContain("GrokiConversarIntent");
+    expect(names).toContain("AMAZON.YesIntent");
+    expect(names).toContain("AMAZON.NoIntent");
+  });
 });

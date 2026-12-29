@@ -9,6 +9,7 @@ import {
 import {
   fetchGrokiCanciones,
   GROKI_PAUSA_TIMEOUT_MS,
+  grokiTurnoTimeoutMs,
   postGrokiAccion,
   postGrokiActividad,
   postGrokiPausa,
@@ -26,7 +27,6 @@ import {
   dropGrokiConversacionAttributes,
   GROKI_TURNO_SPEECH,
   GROKI_TURNO_TEXTO_MAX,
-  grokiTurnoTimeoutMs,
   keepGrokiConversacion,
   readGrokiConversacionSesion,
   speakGrokiTurno,
@@ -696,6 +696,23 @@ function pauseFailed(
   return keepActividad(GROKI_SPEECH.pauseSaveFailed, open.espera);
 }
 
+function pausaAbierta(
+  open:
+    | { juego: GrokiJuegoState }
+    | { espera: GrokiActividadEspera },
+): GrokiPausa {
+  if ("juego" in open) {
+    return {
+      tipo: "juego",
+      juego: open.juego.juego,
+      turno: open.juego.turno,
+      puntaje: open.juego.puntaje,
+      pista: open.juego.pista,
+    };
+  }
+  return { tipo: "actividad", espera: open.espera };
+}
+
 function remainingBudgetMs(deadline: number): number {
   return Math.max(1, deadline - Date.now());
 }
@@ -859,13 +876,7 @@ async function handleGrokiLifecycle(
       const saved = await savePausa(
         config,
         envelope,
-        {
-          tipo: "juego",
-          juego: gameState.juego,
-          turno: gameState.turno,
-          puntaje: gameState.puntaje,
-          pista: gameState.pista,
-        },
+        pausaAbierta({ juego: gameState }),
         remainingBudgetMs(deadline),
       );
       if (!saved) return pauseFailed({ juego: gameState });
@@ -891,10 +902,7 @@ async function handleGrokiLifecycle(
       const saved = await savePausa(
         config,
         envelope,
-        {
-          tipo: "actividad",
-          espera: actividadEspera,
-        },
+        pausaAbierta({ espera: actividadEspera }),
         remainingBudgetMs(deadline),
       );
       if (!saved) return pauseFailed({ espera: actividadEspera });
@@ -975,6 +983,7 @@ function keepActividadSession(
   if (result.sessionAttributes?.juego) return result;
   if (result.sessionAttributes?.grokiCuentoSesion) return result;
   if (result.sessionAttributes?.grokiActividadEspera) return result;
+  if (result.sessionAttributes?.grokiConversacionSesion) return result;
   result.sessionAttributes = {
     ...result.sessionAttributes,
     grokiActividadEspera: espera,
@@ -993,11 +1002,57 @@ export async function handleGrokiAlexaEnvelope(
   );
 }
 
-function openGrokiConversacion(envelope: GrokiAlexaEnvelope): SkillEnvelope {
+async function openGrokiConversacion(
+  config: AppConfig,
+  envelope: GrokiAlexaEnvelope,
+  deadline: number,
+): Promise<SkillEnvelope> {
+  const cuentoSesion = readGrokiCuentoSesion(envelope.session?.attributes);
+  const gameState = readGrokiJuegoState(envelope.session?.attributes);
+  const actividadEspera = readGrokiActividadEspera(envelope.session?.attributes);
   if (!readDeviceId(envelope)) {
+    if (cuentoSesion) {
+      return keepCuento(cuentoSesion, GROKI_TURNO_SPEECH.noDevice);
+    }
+    if (gameState) {
+      return keepGame(
+        gameState,
+        GROKI_TURNO_SPEECH.noDevice,
+        GROKI_TURNO_SPEECH.noDevice,
+      );
+    }
+    if (actividadEspera) {
+      return keepActividad(GROKI_TURNO_SPEECH.noDevice, actividadEspera);
+    }
     return speechSkillResponse(GROKI_TURNO_SPEECH.noDevice, {
       endSession: true,
     });
+  }
+  if (cuentoSesion) {
+    const paused = await postGrokiCuento(
+      config.robotBridge,
+      { accion: "pausar", sesion: cuentoSesion.sesion },
+      remainingBudgetMs(deadline),
+    );
+    if (!paused.ok) {
+      return keepCuento(cuentoSesion, GROKI_SPEECH.pauseSaveFailed);
+    }
+  } else if (gameState) {
+    const saved = await savePausa(
+      config,
+      envelope,
+      pausaAbierta({ juego: gameState }),
+      remainingBudgetMs(deadline),
+    );
+    if (!saved) return pauseFailed({ juego: gameState });
+  } else if (actividadEspera) {
+    const saved = await savePausa(
+      config,
+      envelope,
+      pausaAbierta({ espera: actividadEspera }),
+      remainingBudgetMs(deadline),
+    );
+    if (!saved) return pauseFailed({ espera: actividadEspera });
   }
   return keepGrokiConversacion(
     createGrokiConversacionSesion(),
@@ -1159,7 +1214,7 @@ async function dispatchGrokiAlexaEnvelope(
     }
 
     if (intentName === "GrokiConversarIntent") {
-      return openGrokiConversacion(envelope);
+      return openGrokiConversacion(config, envelope, deadline);
     }
 
     if (

@@ -1,3 +1,4 @@
+import { GROKI_TURNO_SESION_PATTERN } from "./robot-groki.js";
 import {
   speechSkillResponse,
   stopSkillResponse,
@@ -6,16 +7,14 @@ import {
 
 export const GROKI_CONVERSACION_ATTR = "grokiConversacionSesion";
 export const GROKI_TURNO_TEXTO_MAX = 240;
-export const GROKI_TURNO_TIMEOUT_MS = 6000;
 
 export const GROKI_TURNO_SPEECH = {
   ask: "¿Qué hago?",
+  confirm: "¿Sí o no?",
   tooLong: "Eso es muy largo. Dilo más corto.",
   wait: "El puente no me respondió. Di sigue para ver si ya está.",
   noDevice: "No pude abrir la conversación.",
 } as const;
-
-const SESION_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 const EXIT_INTENTS = new Set([
   "GrokiCuentoIntent",
@@ -70,7 +69,7 @@ export function createGrokiConversacionSesion(): string {
 }
 
 export function isGrokiConversacionSesion(value: unknown): value is string {
-  return typeof value === "string" && SESION_PATTERN.test(value);
+  return typeof value === "string" && GROKI_TURNO_SESION_PATTERN.test(value);
 }
 
 export function readGrokiConversacionSesion(
@@ -131,10 +130,11 @@ export function conversacionTurnoFromIntent(
 export function keepGrokiConversacion(
   sesion: string,
   speech: string,
+  confirmar = false,
 ): SkillEnvelope {
   const envelope = speechSkillResponse(speech, {
     endSession: false,
-    reprompt: GROKI_TURNO_SPEECH.ask,
+    reprompt: confirmar ? GROKI_TURNO_SPEECH.confirm : GROKI_TURNO_SPEECH.ask,
   });
   envelope.sessionAttributes = { [GROKI_CONVERSACION_ATTR]: sesion };
   return envelope;
@@ -151,19 +151,5 @@ export function speakGrokiTurno(
   if (!result.seguir) {
     return speechSkillResponse(result.decir, { endSession: true });
   }
-  return keepGrokiConversacion(sesion, result.decir);
-}
-
-export function grokiTurnoTimeoutMs(
-  configuredMs: number,
-  remainingMs: number,
-): number {
-  const configured =
-    Number.isFinite(configuredMs) && configuredMs > 0
-      ? configuredMs
-      : GROKI_TURNO_TIMEOUT_MS;
-  return Math.max(
-    1,
-    Math.min(GROKI_TURNO_TIMEOUT_MS, configured, remainingMs),
-  );
+  return keepGrokiConversacion(sesion, result.decir, result.confirmar);
 }

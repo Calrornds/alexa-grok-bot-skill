@@ -92,6 +92,7 @@ const GROKI_ACTIVIDAD_DECIR_MAX = 600;
 export const GROKI_PAUSA_TIMEOUT_MS = 1500;
 export const GROKI_TURNO_TIMEOUT_MS = 6000;
 export const GROKI_TURNO_DECIR_MAX = 600;
+export const GROKI_TURNO_SESION_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 export type GrokiTurnoRequest = {
   sesion: string;
@@ -292,11 +293,18 @@ function readTurnoPayload(
   };
 }
 
-export function grokiTurnoTimeoutMs(configuredMs: number): number {
-  if (!Number.isFinite(configuredMs) || configuredMs <= 0) {
-    return GROKI_TURNO_TIMEOUT_MS;
-  }
-  return Math.min(configuredMs, GROKI_TURNO_TIMEOUT_MS);
+export function grokiTurnoTimeoutMs(
+  configuredMs: number,
+  remainingMs: number,
+): number {
+  const configured =
+    Number.isFinite(configuredMs) && configuredMs > 0
+      ? configuredMs
+      : GROKI_TURNO_TIMEOUT_MS;
+  return Math.max(
+    1,
+    Math.min(GROKI_TURNO_TIMEOUT_MS, configured, remainingMs),
+  );
 }
 
 export async function postGrokiTurno(
@@ -305,7 +313,7 @@ export async function postGrokiTurno(
   timeoutMs: number,
   fetchImpl: typeof fetch = fetch,
 ): Promise<GrokiTurnoResult> {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(request.sesion)) {
+  if (!GROKI_TURNO_SESION_PATTERN.test(request.sesion)) {
     return { ok: false, reason: "failed" };
   }
   if (request.aparato.length < 1 || request.aparato.length > 256) {
@@ -323,7 +331,7 @@ export async function postGrokiTurno(
       aparato: request.aparato,
       texto,
     },
-    grokiTurnoTimeoutMs(timeoutMs),
+    grokiTurnoTimeoutMs(timeoutMs, timeoutMs),
     fetchImpl,
     { rateLimited: true },
   );

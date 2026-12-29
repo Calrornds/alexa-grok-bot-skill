@@ -89,11 +89,20 @@ export type GrokiActividadResult =
 
 const GROKI_ACTIVIDAD_DECIR_MAX = 600;
 
+export const GROKI_PAUSA_TIMEOUT_MS = 1500;
+
 export function grokiBridgeTimeoutMs(configuredMs: number): number {
   if (!Number.isFinite(configuredMs) || configuredMs <= 0) {
     return GROKI_BRIDGE_TIMEOUT_MS;
   }
   return Math.min(configuredMs, GROKI_BRIDGE_TIMEOUT_MS);
+}
+
+export function grokiPausaTimeoutMs(configuredMs: number): number {
+  if (!Number.isFinite(configuredMs) || configuredMs <= 0) {
+    return GROKI_PAUSA_TIMEOUT_MS;
+  }
+  return Math.min(configuredMs, GROKI_PAUSA_TIMEOUT_MS);
 }
 
 export async function fetchGrokiCanciones(
@@ -454,4 +463,124 @@ export async function postGrokiTesoro(
     return { ok: false, reason: "failed" };
   }
   return { ok: true, veredicto, detalle: record.detalle };
+}
+
+export type GrokiPausaJuego = {
+  tipo: "juego";
+  juego: "simon" | "trivia" | "tesoro";
+  turno: number;
+  puntaje: number;
+  pista: string;
+};
+
+export type GrokiPausaActividad = {
+  tipo: "actividad";
+  espera: "respuesta" | "nombre";
+};
+
+export type GrokiPausa = GrokiPausaJuego | GrokiPausaActividad;
+
+export type GrokiPausaRequest =
+  | { accion: "guardar"; aparato: string; pausa: GrokiPausa }
+  | { accion: "leer"; aparato: string }
+  | { accion: "borrar"; aparato: string };
+
+export type GrokiPausaResult =
+  | { ok: true; pausa: GrokiPausa | null }
+  | { ok: false; reason: "unconfigured" | "failed" };
+
+function isNonNegInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function readPausa(value: unknown): GrokiPausa | null | undefined {
+  if (value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (record.tipo === "juego") {
+    if (keys.length !== 5) return undefined;
+    if (
+      record.juego !== "simon" &&
+      record.juego !== "trivia" &&
+      record.juego !== "tesoro"
+    ) {
+      return undefined;
+    }
+    if (!isNonNegInt(record.turno) || !isNonNegInt(record.puntaje)) {
+      return undefined;
+    }
+    if (typeof record.pista !== "string" || record.pista.length > 240) {
+      return undefined;
+    }
+    return {
+      tipo: "juego",
+      juego: record.juego,
+      turno: record.turno,
+      puntaje: record.puntaje,
+      pista: record.pista,
+    };
+  }
+  if (record.tipo === "actividad") {
+    if (keys.length !== 2) return undefined;
+    if (record.espera !== "respuesta" && record.espera !== "nombre") {
+      return undefined;
+    }
+    return { tipo: "actividad", espera: record.espera };
+  }
+  return undefined;
+}
+
+function pausaBody(request: GrokiPausaRequest): Record<string, unknown> {
+  switch (request.accion) {
+    case "guardar":
+      return {
+        accion: "guardar",
+        aparato: request.aparato,
+        pausa: request.pausa,
+      };
+    case "leer":
+      return { accion: "leer", aparato: request.aparato };
+    case "borrar":
+      return { accion: "borrar", aparato: request.aparato };
+    default: {
+      const exhaustive: never = request;
+      return exhaustive;
+    }
+  }
+}
+
+export async function postGrokiPausa(
+  bridge: RobotBridgeConfig | undefined,
+  request: GrokiPausaRequest,
+  timeoutMs: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<GrokiPausaResult> {
+  if (request.aparato.length < 1 || request.aparato.length > 256) {
+    return { ok: false, reason: "failed" };
+  }
+  const posted = await postGrokiBridge(
+    bridge,
+    "/alexa/pausa",
+    pausaBody(request),
+    grokiPausaTimeoutMs(timeoutMs),
+    fetchImpl,
+  );
+  if (!posted.ok) {
+    return {
+      ok: false,
+      reason: posted.reason === "unconfigured" ? "unconfigured" : "failed",
+    };
+  }
+  if (!posted.payload || typeof posted.payload !== "object" || Array.isArray(posted.payload)) {
+    return { ok: false, reason: "failed" };
+  }
+  const record = posted.payload as Record<string, unknown>;
+  if (record.ok !== true) return { ok: false, reason: "failed" };
+  if (request.accion === "leer") {
+    const pausa = readPausa(record.pausa);
+    if (pausa === undefined) return { ok: false, reason: "failed" };
+    return { ok: true, pausa };
+  }
+  return { ok: true, pausa: null };
 }

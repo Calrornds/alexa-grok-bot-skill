@@ -35,10 +35,14 @@ function testConfig(overrides: Record<string, string | undefined> = {}) {
   });
 }
 
+const DEVICE = "amzn1.ask.device.test-device";
+const PAUSA_URL = "https://bridge.example/alexa/pausa";
+
 function grokiEnvelope(options: {
   intentName?: string;
   query?: string;
   attributes?: Record<string, unknown>;
+  deviceId?: string;
 }) {
   return {
     version: "1.0",
@@ -47,7 +51,10 @@ function grokiEnvelope(options: {
       attributes: options.attributes,
     },
     context: {
-      System: { application: { applicationId: GROKI_SKILL_ID } },
+      System: {
+        application: { applicationId: GROKI_SKILL_ID },
+        device: options.deviceId ? { deviceId: options.deviceId } : undefined,
+      },
     },
     request: {
       type: "IntentRequest",
@@ -85,6 +92,7 @@ async function postGroki(envelope: unknown, config = testConfig()) {
       response: {
         outputSpeech?: { text?: string };
         shouldEndSession?: boolean;
+        directives?: Array<{ type: string }>;
       };
     },
   };
@@ -425,6 +433,19 @@ describe("Groki games on /alexa-groki", () => {
     expect(stopped.json.response.shouldEndSession).toBe(true);
   });
 
+  it("Resume during an open game repeats the current trivia question", async () => {
+    const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+    const resumed = await postGroki(
+      grokiEnvelope({
+        intentName: "AMAZON.ResumeIntent",
+        attributes: start.json.sessionAttributes,
+      }),
+    );
+    expect(speechText(resumed.json)).toBe(TRIVIA_QUESTIONS[0]!.pregunta);
+    expect(resumed.json.response.shouldEndSession).toBe(false);
+    expect(resumed.json.sessionAttributes).toEqual(start.json.sessionAttributes);
+  });
+
   it("help during a game repeats the rules and keeps the session", async () => {
     const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
     const help = await postGroki(
@@ -575,5 +596,448 @@ describe("CAL-1324 characterization", () => {
       expect(juego).toEqual({ ok: false, reason: item.reason });
       expect(tesoro).toEqual({ ok: false, reason: item.reason });
     }
+  });
+});
+
+describe("CAL-1327 game pause", () => {
+  function pausaStore() {
+    const saved = new Map<string, unknown>();
+    return {
+      savedFor(aparato: string) {
+        return saved.get(aparato) ?? null;
+      },
+      get saved() {
+        return saved.get(DEVICE) ?? null;
+      },
+      handle(input: RequestInfo | URL, init?: RequestInit) {
+        if (String(input) !== PAUSA_URL) {
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        const body = JSON.parse(String(init?.body)) as {
+          accion: string;
+          aparato: string;
+          pausa?: unknown;
+        };
+        if (body.accion === "guardar") {
+          saved.set(body.aparato, body.pausa ?? null);
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        if (body.accion === "leer") {
+          return new Response(
+            JSON.stringify({ ok: true, pausa: saved.get(body.aparato) ?? null }),
+            { status: 200 },
+          );
+        }
+        saved.delete(body.aparato);
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    };
+  }
+
+  it("Pause during trivia saves turno, puntaje, and pista, then closes without AudioPlayer.Stop", async () => {
+    const store = pausaStore();
+    await withFetch(async (input, init) => store.handle(input, init), async (spy) => {
+      const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+      const paused = await postGroki(
+        grokiEnvelope({
+          intentName: "AMAZON.PauseIntent",
+          attributes: start.json.sessionAttributes,
+          deviceId: DEVICE,
+        }),
+      );
+      expect(speechText(paused.json)).toBe("En pausa.");
+      expect(paused.json.response.shouldEndSession).toBe(true);
+      expect(paused.json.response.directives).toBeUndefined();
+      expect(paused.json.sessionAttributes?.juego).toBeUndefined();
+      const guardar = spy.mock.calls.find((call) => String(call[0]) === PAUSA_URL);
+      expect(JSON.parse(String((guardar![1] as RequestInit).body))).toEqual({
+        accion: "guardar",
+        aparato: DEVICE,
+        pausa: {
+          tipo: "juego",
+          juego: "trivia",
+          turno: 0,
+          puntaje: 0,
+          pista: "0",
+        },
+      });
+      expect(
+        spy.mock.calls.some((call) => String(call[0]).includes("/alexa/juego")),
+      ).toBe(false);
+    });
+  });
+
+  it("Resume after a closed trivia session repeats the saved question", async () => {
+    const store = pausaStore();
+    await withFetch(async (input, init) => store.handle(input, init), async () => {
+      const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+      await postGroki(
+        grokiEnvelope({
+          intentName: "AMAZON.PauseIntent",
+          attributes: start.json.sessionAttributes,
+          deviceId: DEVICE,
+        }),
+      );
+      const resumed = await postGroki(
+        grokiEnvelope({
+          intentName: "AMAZON.ResumeIntent",
+          deviceId: DEVICE,
+        }),
+      );
+      expect(speechText(resumed.json)).toBe(TRIVIA_QUESTIONS[0]!.pregunta);
+      expect(resumed.json.response.shouldEndSession).toBe(false);
+      expect(resumed.json.sessionAttributes).toEqual({
+        juego: "trivia",
+        turno: 0,
+        puntaje: 0,
+        pista: "0",
+      });
+      expect(store.saved).toBeNull();
+    });
+  });
+
+  it("Stop and Cancel on a saved game pause speak the score and delete the pause", async () => {
+    for (const intentName of ["AMAZON.StopIntent", "AMAZON.CancelIntent"]) {
+      const store = pausaStore();
+      await withFetch(async (input, init) => store.handle(input, init), async () => {
+        const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+        await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: start.json.sessionAttributes,
+            deviceId: DEVICE,
+          }),
+        );
+        const ended = await postGroki(
+          grokiEnvelope({ intentName, deviceId: DEVICE }),
+        );
+        expect(speechText(ended.json)).toMatch(/Puntaje: 0/);
+        expect(ended.json.response.shouldEndSession).toBe(true);
+        expect(store.saved).toBeNull();
+      });
+    }
+  });
+
+  it("Cancel during an open game ends it with the score", async () => {
+    const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+    const ended = await postGroki(
+      grokiEnvelope({
+        intentName: "AMAZON.CancelIntent",
+        attributes: start.json.sessionAttributes,
+      }),
+    );
+    expect(speechText(ended.json)).toMatch(/Puntaje: 0/);
+    expect(ended.json.response.shouldEndSession).toBe(true);
+  });
+
+  it("a failed pause save keeps the trivia session open", async () => {
+    await withFetch(
+      async (input) => {
+        if (String(input) === PAUSA_URL) {
+          return new Response("nope", { status: 500 });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+      async () => {
+        const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+        const paused = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: start.json.sessionAttributes,
+            deviceId: DEVICE,
+          }),
+        );
+        expect(speechText(paused.json)).toBe(
+          "No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.",
+        );
+        expect(paused.json.response.shouldEndSession).toBe(false);
+        expect(paused.json.sessionAttributes?.juego).toBe("trivia");
+      },
+    );
+  });
+
+  it("Pause without deviceId keeps the game and does not call the bridge pause route", async () => {
+    await withFetch(
+      async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      async (spy) => {
+        const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+        const paused = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: start.json.sessionAttributes,
+          }),
+        );
+        expect(speechText(paused.json)).toBe(
+          "No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.",
+        );
+        expect(paused.json.sessionAttributes?.juego).toBe("trivia");
+        expect(spy.mock.calls.some((call) => String(call[0]) === PAUSA_URL)).toBe(
+          false,
+        );
+      },
+    );
+  });
+
+  it("opening trivia deletes a saved pause for that device", async () => {
+    const store = pausaStore();
+    await withFetch(async (input, init) => store.handle(input, init), async (spy) => {
+      const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+      await postGroki(
+        grokiEnvelope({
+          intentName: "AMAZON.PauseIntent",
+          attributes: start.json.sessionAttributes,
+          deviceId: DEVICE,
+        }),
+      );
+      await postGroki(
+        grokiEnvelope({ query: "juguemos trivia", deviceId: DEVICE }),
+      );
+      expect(store.saved).toBeNull();
+      expect(
+        spy.mock.calls.some((call) => {
+          if (String(call[0]) !== PAUSA_URL) return false;
+          const body = JSON.parse(String((call[1] as RequestInit).body)) as {
+            accion: string;
+          };
+          return body.accion === "borrar";
+        }),
+      ).toBe(true);
+    });
+  });
+
+  it("Resume after trivia turn 1 repeats the second question", async () => {
+    const store = pausaStore();
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) return store.handle(input, init);
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          juego?: string;
+          resultado?: string;
+        };
+        if (body.juego === "trivia") {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              juego: "trivia",
+              resultado: body.resultado,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+      async () => {
+        const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+        const next = await postGroki(
+          grokiEnvelope({
+            query: "gato",
+            attributes: start.json.sessionAttributes,
+            deviceId: DEVICE,
+          }),
+        );
+        expect(next.json.sessionAttributes?.turno).toBe(1);
+        await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: next.json.sessionAttributes,
+            deviceId: DEVICE,
+          }),
+        );
+        const resumed = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.ResumeIntent",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(speechText(resumed.json)).toBe(TRIVIA_QUESTIONS[1]!.pregunta);
+        expect(resumed.json.sessionAttributes).toEqual({
+          juego: "trivia",
+          turno: 1,
+          puntaje: 1,
+          pista: "1",
+        });
+        expect(store.saved).toBeNull();
+      },
+    );
+  });
+
+  it("Resume of tesoro and Simon dice repeats the saved prompt", async () => {
+    for (const saved of [
+      {
+        tipo: "juego" as const,
+        juego: "tesoro" as const,
+        turno: 0,
+        puntaje: 0,
+        pista: "muéstrale a Groki algo azul",
+      },
+      {
+        tipo: "juego" as const,
+        juego: "simon" as const,
+        turno: 1,
+        puntaje: 0,
+        pista: "",
+      },
+    ]) {
+      await withFetch(
+        async (input, init) => {
+          if (String(input) !== PAUSA_URL) {
+            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          }
+          const body = JSON.parse(String(init?.body)) as { accion: string };
+          if (body.accion === "leer") {
+            return new Response(JSON.stringify({ ok: true, pausa: saved }), {
+              status: 200,
+            });
+          }
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        },
+        async () => {
+          const resumed = await postGroki(
+            grokiEnvelope({
+              intentName: "AMAZON.ResumeIntent",
+              deviceId: DEVICE,
+            }),
+          );
+          if (saved.juego === "tesoro") {
+            expect(speechText(resumed.json)).toBe(saved.pista);
+          } else {
+            expect(speechText(resumed.json)).toBe(
+              `${GROKI_JUEGO_SPEECH.simonHelp} ¿Seguimos?`,
+            );
+          }
+          expect(resumed.json.sessionAttributes?.juego).toBe(saved.juego);
+        },
+      );
+    }
+  });
+
+  it("Stop of an open game deletes an old saved pause", async () => {
+    const store = pausaStore();
+    await withFetch(async (input, init) => store.handle(input, init), async () => {
+      const start = await postGroki(
+        grokiEnvelope({ query: "juguemos trivia", deviceId: DEVICE }),
+      );
+      await postGroki(
+        grokiEnvelope({
+          intentName: "AMAZON.PauseIntent",
+          attributes: start.json.sessionAttributes,
+          deviceId: DEVICE,
+        }),
+      );
+      const again = await postGroki(
+        grokiEnvelope({ query: "juguemos trivia", deviceId: DEVICE }),
+      );
+      expect(store.saved).toBeNull();
+      await postGroki(
+        grokiEnvelope({
+          intentName: "AMAZON.PauseIntent",
+          attributes: again.json.sessionAttributes,
+          deviceId: DEVICE,
+        }),
+      );
+      const ended = await postGroki(
+        grokiEnvelope({
+          intentName: "AMAZON.StopIntent",
+          attributes: again.json.sessionAttributes,
+          deviceId: DEVICE,
+        }),
+      );
+      expect(speechText(ended.json)).toMatch(/Puntaje: 0/);
+      expect(store.saved).toBeNull();
+    });
+  });
+
+  it("a pause saved on one device is not read on another", async () => {
+    const store = pausaStore();
+    const other = "amzn1.ask.device.other-device";
+    await withFetch(async (input, init) => store.handle(input, init), async () => {
+      const start = await postGroki(grokiEnvelope({ query: "juguemos trivia" }));
+      await postGroki(
+        grokiEnvelope({
+          intentName: "AMAZON.PauseIntent",
+          attributes: start.json.sessionAttributes,
+          deviceId: DEVICE,
+        }),
+      );
+      const resumed = await postGroki(
+        grokiEnvelope({
+          intentName: "AMAZON.ResumeIntent",
+          deviceId: other,
+        }),
+      );
+      expect(speechText(resumed.json)).not.toBe(TRIVIA_QUESTIONS[0]!.pregunta);
+      expect(store.savedFor(DEVICE)).toEqual({
+        tipo: "juego",
+        juego: "trivia",
+        turno: 0,
+        puntaje: 0,
+        pista: "0",
+      });
+      expect(store.savedFor(other)).toBeNull();
+    });
+  });
+
+  it("ending trivia with para deletes a pause left after a failed start delete", async () => {
+    let saved: unknown = {
+      tipo: "juego",
+      juego: "trivia",
+      turno: 0,
+      puntaje: 0,
+      pista: "0",
+    };
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          const body = JSON.parse(String(init?.body)) as { accion: string };
+          if (body.accion === "borrar") {
+            if (saved) {
+              saved = null;
+              return new Response(JSON.stringify({ ok: true }), { status: 200 });
+            }
+            return new Response("nope", { status: 500 });
+          }
+          return new Response(JSON.stringify({ ok: true, pausa: saved }), {
+            status: 200,
+          });
+        }
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          juego?: string;
+          resultado?: string;
+        };
+        if (body.juego === "trivia") {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              juego: "trivia",
+              resultado: body.resultado,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+      async () => {
+        const start = await postGroki(
+          grokiEnvelope({ query: "juguemos trivia", deviceId: DEVICE }),
+        );
+        saved = {
+          tipo: "juego",
+          juego: "trivia",
+          turno: 0,
+          puntaje: 0,
+          pista: "0",
+        };
+        const ended = await postGroki(
+          grokiEnvelope({
+            query: "para",
+            attributes: start.json.sessionAttributes,
+            deviceId: DEVICE,
+          }),
+        );
+        expect(speechText(ended.json)).toMatch(/Puntaje:/);
+        expect(ended.json.response.shouldEndSession).toBe(true);
+        expect(saved).toBeNull();
+      },
+    );
   });
 });

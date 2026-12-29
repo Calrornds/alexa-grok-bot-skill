@@ -49,6 +49,7 @@ function grokiEnvelope(options: {
   query?: string;
   SearchQuery?: string;
   attributes?: Record<string, unknown>;
+  deviceId?: string;
 }) {
   const slots: Record<string, { name: string; value?: string }> = {};
   if (options.query !== undefined) {
@@ -64,7 +65,10 @@ function grokiEnvelope(options: {
       attributes: options.attributes,
     },
     context: {
-      System: { application: { applicationId: GROKI_SKILL_ID } },
+      System: {
+        application: { applicationId: GROKI_SKILL_ID },
+        device: options.deviceId ? { deviceId: options.deviceId } : undefined,
+      },
     },
     request: {
       type: options.type ?? "IntentRequest",
@@ -486,6 +490,70 @@ describe("written Groki stories", () => {
     );
   });
 
+  it("Resume during a written story posts seguir with silence", async () => {
+    await withFetch(
+      async () =>
+        new Response(
+          JSON.stringify(
+            cuentoOk({
+              texto: PARTE_2,
+              escuchar: true,
+              fin: false,
+              estado: "en_curso",
+            }),
+          ),
+          { status: 200 },
+        ),
+      async (spy) => {
+        const { json } = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.ResumeIntent",
+            attributes: cuentoSession(),
+          }),
+        );
+        expect(postedBodies(spy)).toEqual([
+          {
+            accion: "seguir",
+            sesion: SESION,
+            respuesta: "",
+            silencio: true,
+          },
+        ]);
+        expect(speechText(json)).toBe(PARTE_2);
+      },
+    );
+  });
+
+  it("Pause during a written story posts pausar and closes", async () => {
+    await withFetch(
+      async () =>
+        new Response(
+          JSON.stringify(
+            cuentoOk({
+              texto: "Pausamos el cuento.",
+              escuchar: false,
+              fin: true,
+              estado: "pausado",
+            }),
+          ),
+          { status: 200 },
+        ),
+      async (spy) => {
+        const { json } = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: cuentoSession(),
+          }),
+        );
+        expect(postedBodies(spy)).toEqual([
+          { accion: "pausar", sesion: SESION },
+        ]);
+        expect(speechText(json)).toBe("Pausamos el cuento.");
+        expect(json.response.shouldEndSession).toBe(true);
+      },
+    );
+  });
+
   it("stop during a written story posts pausar and closes", async () => {
     await withFetch(
       async () =>
@@ -664,5 +732,96 @@ describe("CAL-1324 characterization", () => {
       );
       expect(result).toEqual({ ok: false, reason: "failed" });
     }
+  });
+});
+
+describe("CAL-1327 written story pause", () => {
+  it("opening a written story deletes a saved pause for that device", async () => {
+    await withFetch(
+      async (input) => {
+        if (String(input) === "https://bridge.example/alexa/pausa") {
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify(
+            cuentoOk({
+              texto: PARTE_1,
+              escuchar: true,
+              fin: false,
+              estado: "en_curso",
+            }),
+          ),
+          { status: 200 },
+        );
+      },
+      async (spy) => {
+        const { json } = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiCaptureIntent",
+            SearchQuery: "cuéntame un cuento de Nemo",
+            deviceId: "amzn1.ask.device.test-device",
+          }),
+        );
+        expect(json.sessionAttributes?.grokiCuentoSesion).toBe(SESION);
+        expect(
+          spy.mock.calls.some((call) => {
+            if (String(call[0]) !== "https://bridge.example/alexa/pausa") {
+              return false;
+            }
+            const body = JSON.parse(String((call[1] as RequestInit).body)) as {
+              accion: string;
+              aparato: string;
+            };
+            return (
+              body.accion === "borrar" &&
+              body.aparato === "amzn1.ask.device.test-device"
+            );
+          }),
+        ).toBe(true);
+      },
+    );
+  });
+
+  it("a finished written story still deletes the saved pause", async () => {
+    await withFetch(
+      async (input) => {
+        if (String(input) === "https://bridge.example/alexa/pausa") {
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify(
+            cuentoOk({
+              texto: PARTE_2,
+              escuchar: false,
+              fin: true,
+              estado: "completo",
+            }),
+          ),
+          { status: 200 },
+        );
+      },
+      async (spy) => {
+        const { json } = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiCaptureIntent",
+            SearchQuery: "cuéntame un cuento de Nemo",
+            deviceId: "amzn1.ask.device.test-device",
+          }),
+        );
+        expect(json.sessionAttributes?.grokiCuentoSesion).toBeUndefined();
+        expect(json.response.shouldEndSession).toBe(true);
+        expect(
+          spy.mock.calls.some((call) => {
+            if (String(call[0]) !== "https://bridge.example/alexa/pausa") {
+              return false;
+            }
+            const body = JSON.parse(String((call[1] as RequestInit).body)) as {
+              accion: string;
+            };
+            return body.accion === "borrar";
+          }),
+        ).toBe(true);
+      },
+    );
   });
 });

@@ -149,6 +149,20 @@ Tesoro: tres pistas, en este orden: algo azul, un juguete, algo rojo. Cuando dic
 
 Si el puente falla durante un juego, oyes el aviso y la sesión sigue abierta. Un juego en la skill de bots no empieza: ese pedido va a Chief.
 
+## Pausa de Groki
+
+Pausa, parar, cancelar y reanudar en `/alexa-groki` miran primero un cuento escrito abierto, luego un juego abierto, luego una espera de actividad, y si no hay nada abierto leen `POST /alexa/pausa` con `accion` `leer` y `aparato` igual a `context.System.device.deviceId`. Esa ruta usa la misma autenticación que `POST /alexa/accion`. El cuerpo no añade campos fuera de `accion`, `aparato` y, al guardar, `pausa`.
+
+Si hay un juego o una espera de actividad y dices pausa, la skill guarda el estado con `accion` `guardar` y cierra la sesión. Si no puede guardar, dice «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» y deja la sesión abierta.
+
+Si no hay nada abierto y hay una pausa guardada: Pausa dice «En pausa.» y deja la pausa. Parar o Cancelar terminan el juego guardado con el puntaje, o salen de la actividad guardada, cierran la sesión y borran la pausa. Reanudar un juego guardado espera a borrar la pausa y repite la pregunta, la pista o «¿Seguimos?». Reanudar una actividad guardada pide `accion` `estado`. Si la actividad sigue abierta, espera a borrar la pausa y vuelve a la espera. Si el estado no es abierta, borra la pausa y reanuda el audio.
+
+Parar o cancelar un juego o una actividad abierta cierra esa partida o esa actividad y borra la pausa de ese aparato. Si un turno termina el juego, también borra la pausa.
+
+Pedir una canción, un cuento de audio, un cuento escrito, un juego o una actividad abierta borra la pausa de ese aparato. Si abrir la actividad pide el nombre, la pausa se queda hasta que la actividad quede abierta. Un fallo al borrar no impide reproducir ni seguir. Los avisos de Audio Player no borran la pausa. La pausa de un aparato no se lee en otro.
+
+Cada pedido de Groki tiene un presupuesto de 7,5 segundos. `POST /alexa/pausa` espera como máximo 1,5 segundos. Salir, estado, abrir y unirse usan el menor entre `COS_WEBHOOK_TIMEOUT_MS` y lo que queda del presupuesto. Si la sesión sigue abierta, la skill espera el borrado. Si la sesión cierra por Parar, Cancelar o audio nuevo, el borrado puede seguir después de la respuesta.
+
 ## Estación de música, Plan A
 
 El puente `grok-bot-robot` corre en una máquina virtual sin Bluetooth. El ESP32-S3 del robot solo tiene Bluetooth de bajo consumo, no audio Bluetooth clásico. Plan A usa esta skill para que el Echo Dot reproduzca audio del puente por HTTPS. Alexa usa Audio Player para esa reproducción. No hay Bluetooth en este camino.
@@ -169,9 +183,9 @@ En la skill de bots, pedir música no añade `bailar`. El baile de Groki va con 
 
 ## Controles de audio
 
-Pausa, parar y cancelar detienen la reproducción. Alexa no dice nada.
+En la skill de bots, pausa, parar y cancelar detienen la reproducción. Alexa no dice nada.
 
-En la skill de Groki, si hay un juego abierto, parar cierra el juego con el puntaje.
+En la skill de Groki, si hay un cuento escrito, un juego o una espera de actividad abiertos, esas órdenes siguen esa sesión. Si no hay nada abierto y hay una pausa guardada, Pausa dice «En pausa.», y Parar o Cancelar terminan lo guardado. Si no hay pausa, detienen la reproducción y Alexa no dice nada. Si hay un juego abierto, parar cierra el juego con el puntaje.
 
 Reanudar usa la marca y el punto donde iba el audio, si esa marca sigue siendo una URL HTTPS del mismo sitio web que el puente. Si no, vuelve a pedir la URL al puente y retoma en ese mismo punto. Si tampoco puede, Alexa dice «No hay audio para reanudar.»
 
@@ -215,6 +229,6 @@ Un celular viejo en casa recibe el audio del puente por internet y lo pasa al Ec
 
 Este repositorio no incluye el puente del robot. La reproducción en el Echo solo funciona si ese servicio responde en `ROBOT_BRIDGE_URL` (`GET /alexa/canciones`) con una URL HTTPS del mismo sitio web.
 
-Los controles, las rutinas y los juegos de Groki solo funcionan si ese mismo puente atiende `POST /alexa/accion`, `POST /alexa/juego` y `POST /alexa/tesoro`.
+Los controles, las rutinas, los juegos y la pausa de Groki solo funcionan si ese mismo puente atiende `POST /alexa/accion`, `POST /alexa/juego`, `POST /alexa/tesoro`, `POST /alexa/actividad` y `POST /alexa/pausa`.
 
 El paquete de Groki en este repositorio solo trae el modelo `es-ES`.

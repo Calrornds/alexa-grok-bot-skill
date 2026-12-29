@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "../src/config.js";
 import { handleHttpRequest } from "../src/http-app.js";
 import { GROKI_SPEECH } from "../src/groki-skill.js";
-import { postGrokiActividad } from "../src/robot-groki.js";
+import { postGrokiActividad, postGrokiPausa } from "../src/robot-groki.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -48,6 +48,7 @@ function grokiEnvelope(options: {
   aviso?: string;
   pedido?: string;
   attributes?: Record<string, unknown>;
+  deviceId?: string;
 }) {
   const slots: Record<string, { name: string; value?: string }> = {};
   if (options.query !== undefined) {
@@ -78,7 +79,10 @@ function grokiEnvelope(options: {
       attributes: options.attributes,
     },
     context: {
-      System: { application: { applicationId: GROKI_SKILL_ID } },
+      System: {
+        application: { applicationId: GROKI_SKILL_ID },
+        device: options.deviceId ? { deviceId: options.deviceId } : undefined,
+      },
     },
     request: {
       type: "IntentRequest",
@@ -792,5 +796,392 @@ describe("CAL-1324 characterization", () => {
       );
       expect(result).toEqual({ ok: false, reason: item.reason });
     }
+  });
+});
+
+describe("CAL-1327 activity pause", () => {
+  it("Resume during an activity wait repeats the wait question", async () => {
+    const { json } = await postGroki(
+      grokiEnvelope({
+        intentName: "AMAZON.ResumeIntent",
+        attributes: { grokiActividadEspera: "respuesta" },
+      }),
+    );
+    expect(speechText(json)).toBe(ASK_RESPUESTA);
+    expect(json.response.shouldEndSession).toBe(false);
+    expect(json.sessionAttributes).toEqual({ grokiActividadEspera: "respuesta" });
+  });
+
+  const DEVICE = "amzn1.ask.device.test-device";
+  const PAUSA_URL = "https://bridge.example/alexa/pausa";
+
+  function pausaStore() {
+    const saved = new Map<string, unknown>();
+    return {
+      savedFor(aparato: string) {
+        return saved.get(aparato) ?? null;
+      },
+      get saved() {
+        return saved.get(DEVICE) ?? null;
+      },
+      handle(
+        input: RequestInfo | URL,
+        init: RequestInit | undefined,
+        actividad: unknown,
+      ) {
+        if (String(input) === PAUSA_URL) {
+          const body = JSON.parse(String(init?.body)) as {
+            accion: string;
+            aparato: string;
+            pausa?: unknown;
+          };
+          if (body.accion === "guardar") {
+            saved.set(body.aparato, body.pausa ?? null);
+            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          }
+          if (body.accion === "leer") {
+            return new Response(
+              JSON.stringify({
+                ok: true,
+                pausa: saved.get(body.aparato) ?? null,
+              }),
+              { status: 200 },
+            );
+          }
+          saved.delete(body.aparato);
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        return new Response(JSON.stringify(actividad), { status: 200 });
+      },
+    };
+  }
+
+  it("Pause during an activity wait saves the wait and does not post salir", async () => {
+    const store = pausaStore();
+    await withFetch(
+      async (input, init) =>
+        store.handle(input, init, abierta({ decir: "Sigue.", espera_respuesta: true })),
+      async (spy) => {
+        const { json } = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: { grokiActividadEspera: "respuesta" },
+            deviceId: DEVICE,
+          }),
+        );
+        expect(speechText(json)).toBe("En pausa.");
+        expect(json.response.shouldEndSession).toBe(true);
+        expect(actividadCalls(spy)).toHaveLength(0);
+        expect(store.saved).toEqual({ tipo: "actividad", espera: "respuesta" });
+      },
+    );
+  });
+
+  it("Resume after a closed session restores a nombre wait when estado is abierta", async () => {
+    const store = pausaStore();
+    await withFetch(
+      async (input, init) =>
+        store.handle(
+          input,
+          init,
+          abierta({ decir: "Di tu nombre.", espera_respuesta: false }),
+        ),
+      async () => {
+        await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: { grokiActividadEspera: "nombre" },
+            deviceId: DEVICE,
+          }),
+        );
+        const resumed = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.ResumeIntent",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(speechText(resumed.json)).toBe(`Di tu nombre. ${ASK_NOMBRE}`);
+        expect(resumed.json.sessionAttributes).toEqual({
+          grokiActividadEspera: "nombre",
+        });
+        expect(store.saved).toBeNull();
+      },
+    );
+  });
+
+  it("a failed estado keeps the saved activity pause", async () => {
+    const store = pausaStore();
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          return store.handle(input, init, {});
+        }
+        return new Response("nope", { status: 500 });
+      },
+      async () => {
+        await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: { grokiActividadEspera: "respuesta" },
+            deviceId: DEVICE,
+          }),
+        );
+        const resumed = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.ResumeIntent",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(speechText(resumed.json)).toBe(GROKI_SPEECH.bridgeFailed);
+        expect(store.saved).toEqual({ tipo: "actividad", espera: "respuesta" });
+      },
+    );
+  });
+
+  it("Stop and Cancel on a saved activity pause post salir and delete the pause", async () => {
+    for (const intentName of ["AMAZON.StopIntent", "AMAZON.CancelIntent"]) {
+      const store = pausaStore();
+      await withFetch(
+        async (input, init) =>
+          store.handle(
+            input,
+            init,
+            estadoOnly("terminada", "Saliste de la actividad."),
+          ),
+        async (spy) => {
+          await postGroki(
+            grokiEnvelope({
+              intentName: "AMAZON.PauseIntent",
+              attributes: { grokiActividadEspera: "respuesta" },
+              deviceId: DEVICE,
+            }),
+          );
+          const ended = await postGroki(
+            grokiEnvelope({ intentName, deviceId: DEVICE }),
+          );
+          expect(speechText(ended.json)).toBe("Saliste de la actividad.");
+          expect(ended.json.response.shouldEndSession).toBe(true);
+          expect(
+            actividadCalls(spy).some((call) => {
+              const body = JSON.parse(String((call[1] as RequestInit).body)) as {
+                accion: string;
+              };
+              return body.accion === "salir";
+            }),
+          ).toBe(true);
+          expect(store.saved).toBeNull();
+        },
+      );
+    }
+  });
+
+  it("a failed salir still closes the session and deletes the saved pause", async () => {
+    const store = pausaStore();
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          return store.handle(input, init, {});
+        }
+        return new Response("nope", { status: 500 });
+      },
+      async () => {
+        await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: { grokiActividadEspera: "respuesta" },
+            deviceId: DEVICE,
+          }),
+        );
+        const ended = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.StopIntent",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(speechText(ended.json)).toBe(GROKI_SPEECH.bridgeFailed);
+        expect(ended.json.response.shouldEndSession).toBe(true);
+        expect(store.saved).toBeNull();
+      },
+    );
+  });
+
+  it("opening an activity deletes a saved pause for that device", async () => {
+    const store = pausaStore();
+    await withFetch(
+      async (input, init) =>
+        store.handle(
+          input,
+          init,
+          abierta({ decir: "Empieza.", espera_respuesta: true }),
+        ),
+      async () => {
+        await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: { grokiActividadEspera: "respuesta" },
+            deviceId: DEVICE,
+          }),
+        );
+        await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiActividadIntent",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(store.saved).toBeNull();
+      },
+    );
+  });
+
+  it("Stop and Cancel of an open activity close the session whatever salir returns", async () => {
+    for (const intentName of ["AMAZON.StopIntent", "AMAZON.CancelIntent"]) {
+      const store = pausaStore();
+      await withFetch(
+        async (input, init) =>
+          store.handle(
+            input,
+            init,
+            abierta({ decir: "Sigue abierta.", espera_respuesta: true }),
+          ),
+        async (spy) => {
+          const ended = await postGroki(
+            grokiEnvelope({
+              intentName,
+              attributes: { grokiActividadEspera: "respuesta" },
+              deviceId: DEVICE,
+            }),
+          );
+          expect(ended.json.response.shouldEndSession).toBe(true);
+          expect(ended.json.response.reprompt).toBeUndefined();
+          expect(ended.json.sessionAttributes?.grokiActividadEspera).toBeUndefined();
+          expect(
+            actividadCalls(spy).some((call) => {
+              const body = JSON.parse(String((call[1] as RequestInit).body)) as {
+                accion: string;
+              };
+              return body.accion === "salir";
+            }),
+          ).toBe(true);
+        },
+      );
+    }
+  });
+
+  it("perfil_desconocido keeps the pause until the activity is open", async () => {
+    const store = pausaStore();
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          return store.handle(input, init, {});
+        }
+        const body = JSON.parse(String(init?.body ?? "{}")) as { accion: string };
+        if (body.accion === "abrir") {
+          return new Response(
+            JSON.stringify(
+              estadoOnly("perfil_desconocido", "No encontré ese nombre."),
+            ),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify(abierta({ decir: "Empieza.", espera_respuesta: true })),
+          { status: 200 },
+        );
+      },
+      async () => {
+        await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: { grokiActividadEspera: "respuesta" },
+            deviceId: DEVICE,
+          }),
+        );
+        const asked = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiActividadIntent",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(asked.json.sessionAttributes).toEqual({
+          grokiActividadEspera: "nombre",
+        });
+        expect(store.saved).toEqual({ tipo: "actividad", espera: "respuesta" });
+        await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiActividadUnirseIntent",
+            perfil: "Ana",
+            attributes: { grokiActividadEspera: "nombre" },
+            deviceId: DEVICE,
+          }),
+        );
+        expect(store.saved).toBeNull();
+      },
+    );
+  });
+});
+
+describe("CAL-1327 pause reader", () => {
+  const bridge = {
+    url: BRIDGE,
+    token: "bridge-token",
+    cfAccessClientId: "cf-id",
+    cfAccessClientSecret: "cf-secret",
+  };
+
+  it("rejects extra fields and invalid types on a saved pause", async () => {
+    const cases = [
+      {
+        ok: true,
+        pausa: {
+          tipo: "juego",
+          juego: "trivia",
+          turno: 0,
+          puntaje: 0,
+          pista: "0",
+          extra: true,
+        },
+      },
+      {
+        ok: true,
+        pausa: {
+          tipo: "juego",
+          juego: "trivia",
+          turno: "0",
+          puntaje: 0,
+          pista: "0",
+        },
+      },
+      {
+        ok: true,
+        pausa: { tipo: "actividad", espera: "respuesta", extra: 1 },
+      },
+    ];
+    for (const body of cases) {
+      const result = await postGrokiPausa(
+        bridge,
+        { accion: "leer", aparato: "amzn1.ask.device.test-device" },
+        6000,
+        async () => new Response(JSON.stringify(body), { status: 200 }),
+      );
+      expect(result).toEqual({ ok: false, reason: "failed" });
+    }
+  });
+
+  it("caps a pause POST under 1.5 seconds even when asked for 7000", async () => {
+    const started = Date.now();
+    const result = await postGrokiPausa(
+      bridge,
+      { accion: "leer", aparato: "amzn1.ask.device.test-device" },
+      7000,
+      async (_input, init) =>
+        new Promise((_, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+          });
+        }),
+    );
+    expect(result).toEqual({ ok: false, reason: "failed" });
+    expect(Date.now() - started).toBeLessThan(2500);
+    expect(Date.now() - started).toBeGreaterThan(1000);
   });
 });

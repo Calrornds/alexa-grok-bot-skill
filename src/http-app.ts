@@ -439,7 +439,7 @@ export async function handleHttpRequest(
       responseLog: "[alexa-groki] response",
       handlerErrorLog: "[alexa-groki] handler error",
       handlerErrorSpeech: GROKI_SPEECH.bridgeFailed,
-      handle: (envelope) => handleGrokiAlexaEnvelope(config, envelope),
+      handle: (envelope) => handleGrokiAlexaEnvelope(config, envelope, waitUntil),
     });
   }
 

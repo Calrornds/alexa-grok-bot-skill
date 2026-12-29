@@ -139,13 +139,15 @@ Si pides una cara que la skill no reconoce, Alexa pregunta «¿Qué cara quieres
 
 Objetivo: oír un cuento escrito cuando el pedido nombra a Nemo, Los Thitos, Phoebe, uno cortito o princesas.
 
-Con la skill abierta, di por ejemplo «pon un cuento de Nemo», «cuéntame un cuento de Los Thitos», «léeme un cuento de Phoebe», «un cuento cortito» o «pon un cuento de princesas». También valen «reproduce un cuento…», «cuéntame un cuento…», «un cuento…» y «léeme un cuento…» si llevan esas marcas.
+Con la skill abierta, di por ejemplo «pon un cuento de Nemo», «cuéntame un cuento de Los Thitos», «léeme un cuento de Phoebe», «un cuento cortito» o «pon un cuento de princesas». También valen «reproduce un cuento…», «cuéntame un cuento…», «un cuento…» y «léeme un cuento…» si nombran a Nemo, Los Thitos, Phoebe, uno cortito o princesas.
 
-La skill pide el texto al puente con `POST /alexa/cuento`. Alexa lee lo que devuelve el puente, deja el micrófono abierto y espera tu respuesta o el silencio. Después sigue el cuento. Si dices «repetir», «repite», «otra vez» o «de nuevo» junto con esas marcas, pide repetir el cuento.
+La skill pide el texto al puente con `POST /alexa/cuento`. Alexa lee lo que devuelve el puente, deja el micrófono abierto y espera tu respuesta o el silencio. Después sigue el cuento.
 
-«Pon un cuento» sin esas marcas sigue pidiendo el audio.
+Para que también pueda leer un cuento ya contado, añade «otra vez», «de nuevo», «repetir» o «repite» al pedirlo. Por ejemplo: «pon un cuento de Nemo otra vez». Si ya leyeron todos, Alexa pregunta «Ya les leí los cuentos que tenía. ¿Quieren que repita uno?»
 
-Si pides ayuda durante el cuento, Alexa repite la pregunta de pausa. Pausa, para o cancela pausan el cuento. Reanudar lo sigue.
+«Pon un cuento» sin nombrar a Nemo, Los Thitos, Phoebe, uno cortito o princesas sigue pidiendo el audio.
+
+Si pides ayuda durante el cuento, Alexa repite la pregunta de pausa. Si dices pausa, para o cancela, Alexa corta el cuento con «Dejamos el cuento aquí. Otro día les cuento.» Después ya no se puede reanudar. Mientras el cuento espera tu respuesta, reanudar lo sigue.
 
 Si no se puede leer el cuento, oyes «No pude leer el cuento.»
 
@@ -157,16 +159,18 @@ Pendiente: este repositorio no incluye el texto del cuento. Lo que oyes lo entre
 
 Objetivo: mandar un aviso o un pedido libre al puente, sin pasar por un bot.
 
+Un aviso es algo que Groki dice tal cual, en voz alta. Un pedido es algo que Groki te contesta en voz alta. Las dos respuestas las oyes en Groki, no en el Echo.
+
 Con la skill abierta:
 
 - Aviso: «dile a Groki que diga…», «que Groki diga…», «avísale a Groki que…» o «manda un aviso a Groki…»
 - Pedido: «pregúntale a Groki…» o «pídele a Groki…»
 
-La skill envía el texto a `POST /alexa/pedido`. Si el puente lo acepta, oyes «Listo, se lo paso a Groki.» Si lo bloquea, oyes «Eso no se puede pedir por Alexa.»
+La skill envía el texto a `POST /alexa/pedido`. Si el puente lo acepta, oyes «Listo, se lo paso a Groki.» Si el pedido está bloqueado, oyes «Eso no se puede pedir por Alexa.»
 
 Si el aviso o el pedido llega vacío, oyes «Repite el aviso.» o «Repite el pedido.» y el micrófono sigue abierto. Si el texto pasa de 240 caracteres, oyes «Eso es muy largo para mandarlo a Groki.» Si llegan muchos seguidos, oyes «Groki recibió muchos pedidos seguidos. Prueba en un momento.»
 
-Si hay un juego o una actividad en espera, un aviso o un pedido se envía igual. Si el envío cierra la sesión, esa partida o esa espera no sigue en el Echo.
+Puedes mandar un aviso o un pedido durante un juego o una actividad. Una vez enviado, Alexa cierra la skill y ese juego o esa actividad ya no sigue en el Echo. Durante un cuento escrito, el aviso o el pedido cuenta como tu respuesta al cuento.
 
 Deberías oír «Listo, se lo paso a Groki.»
 
@@ -200,6 +204,8 @@ Durante un juego, «soy…», «respondo…» o «abre la actividad» no abren l
 
 Objetivo: abrir una actividad con Groki, sumarte, responder y salir, con la sesión abierta cuando el puente espera.
 
+Una actividad compartida es un juego de preguntas por turnos entre Groki, Alexa, la app del robot y el parlante.
+
 Con la skill abierta:
 
 1. Di «actividad con Groki», «sigamos la actividad» o «abre la actividad».
@@ -221,21 +227,23 @@ Pendiente: este repositorio no incluye el texto de la actividad. Lo que oyes lo 
 
 ## Pausa de Groki
 
-Objetivo: pausar un juego o una actividad y seguir después, o pausar un cuento escrito.
+Objetivo: pausar un juego o una actividad y seguir después, o cortar un cuento escrito.
 
-Pausa, para, cancela y reanuda miran primero un cuento escrito abierto, luego un juego, luego una actividad en espera. Si no hay nada abierto, miran si este Echo tiene una pausa guardada en `POST /alexa/pausa`.
+Pausa, parar, cancelar y reanudar en `/alexa-groki` miran primero un cuento escrito abierto, luego un juego abierto, luego una espera de actividad, y si no hay nada abierto leen `POST /alexa/pausa` con `accion` `leer` y `aparato` igual a `context.System.device.deviceId`. Esa ruta usa la misma autenticación que `POST /alexa/accion`. El cuerpo no añade campos fuera de `accion`, `aparato` y, al guardar, `pausa`.
 
-Durante un cuento escrito, pausa, para o cancela pausan el cuento. Reanudar lo sigue.
+Durante un cuento escrito, si dices pausa, para o cancela, la skill pide pausar el cuento, Alexa dice «Dejamos el cuento aquí. Otro día les cuento.» y cierra la sesión. Después ya no se puede reanudar. Mientras el cuento espera tu respuesta, reanudar lo sigue.
 
-Durante un juego o una actividad en espera, di pausa. Si se guarda, oyes «En pausa.» y la sesión se cierra. Si no se puede guardar, oyes «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» y sigues ahí.
+Si hay un juego o una espera de actividad y dices pausa, la skill guarda el estado con `accion` `guardar` y cierra la sesión. Si no puede guardar, dice «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» y deja la sesión abierta.
 
-Si no hay nada abierto y hay una pausa guardada: pausa dice «En pausa.» Para o cancela terminan el juego guardado con el puntaje, o salen de la actividad guardada. Reanudar un juego guardado repite la pregunta, la pista o «¿Seguimos?». Reanudar una actividad guardada vuelve a la espera si la actividad sigue abierta. Si ya no está abierta, reanuda el audio.
+Si no hay nada abierto y hay una pausa guardada: Pausa dice «En pausa.» y deja la pausa. Parar o Cancelar terminan el juego guardado con el puntaje, o salen de la actividad guardada, cierran la sesión y borran la pausa. Reanudar un juego guardado espera a borrar la pausa y repite la pregunta, la pista o «¿Seguimos?». Reanudar una actividad guardada pide `accion` `estado`. Si la actividad sigue abierta, espera a borrar la pausa y vuelve a la espera. Si el estado no es abierta, borra la pausa y reanuda el audio.
 
-Para o cancela un juego abierto cierran el juego con el puntaje. Para o cancela una actividad abierta salen de esa actividad.
+Si paras o cancelas un juego abierto, el juego termina con el puntaje. Si paras o cancelas una actividad abierta, sales de esa actividad. En los dos casos se borra la pausa de ese aparato. Si un turno termina el juego, también borra la pausa.
 
-Pedir una canción, un cuento, un juego o una actividad abierta borra la pausa de ese Echo. Si al abrir la actividad hace falta el nombre, la pausa se queda hasta que la actividad quede abierta. La pausa de un Echo no se lee en otro.
+Pedir una canción, un cuento de audio, un cuento escrito, un juego o una actividad abierta borra la pausa de ese aparato. Si abrir la actividad pide el nombre, la pausa se queda hasta que la actividad quede abierta. Un fallo al borrar no impide reproducir ni seguir. Los avisos de Audio Player no borran la pausa. La pausa de un aparato no se lee en otro. El puente borra la pausa a los 30 minutos.
 
-Si no hay cuento, juego, actividad ni pausa, pausa, para y cancela detienen el audio y Alexa no dice nada. Reanudar sigue el audio. Si no hay nada que reanudar, oyes «No hay audio para reanudar.»
+Cada pedido de Groki tiene un presupuesto de 7,5 segundos. `POST /alexa/pausa` espera como máximo 1,5 segundos. Salir, estado, abrir y unirse usan el menor entre `COS_WEBHOOK_TIMEOUT_MS` y lo que queda del presupuesto. Si la sesión sigue abierta, la skill espera el borrado. Si la sesión cierra por Parar, Cancelar o audio nuevo, el borrado puede seguir después de la respuesta.
+
+Si no hay cuento, juego, actividad ni pausa guardada, pausa, para y cancela detienen el audio y Alexa no dice nada. Reanudar sigue el audio. Si no hay nada que reanudar, oyes «No hay audio para reanudar.»
 
 Deberías oír «En pausa.» al pausar un juego o una actividad, y la pregunta o la espera al reanudar.
 

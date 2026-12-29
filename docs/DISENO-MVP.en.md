@@ -139,13 +139,15 @@ If you ask for a face the skill does not recognise, Alexa asks «¿Qué cara qui
 
 Goal: hear a written story when the request names Nemo, Los Thitos, Phoebe, a short story, or princesses.
 
-With the skill open, say for example «pon un cuento de Nemo», «cuéntame un cuento de Los Thitos», «léeme un cuento de Phoebe», «un cuento cortito», or «pon un cuento de princesas». «reproduce un cuento…», «cuéntame un cuento…», «un cuento…», and «léeme un cuento…» also work when they carry those marks.
+With the skill open, say for example «pon un cuento de Nemo», «cuéntame un cuento de Los Thitos», «léeme un cuento de Phoebe», «un cuento cortito», or «pon un cuento de princesas». «reproduce un cuento…», «cuéntame un cuento…», «un cuento…», and «léeme un cuento…» also work when they name Nemo, Los Thitos, Phoebe, a short story, or princesses.
 
-The skill asks the bridge for the text with `POST /alexa/cuento`. Alexa reads what the bridge returns, keeps the microphone open, and waits for your answer or for silence. Then the story continues. If you say «repetir», «repite», «otra vez», or «de nuevo» together with those marks, it asks to repeat the story.
+The skill asks the bridge for the text with `POST /alexa/cuento`. Alexa reads what the bridge returns, keeps the microphone open, and waits for your answer or for silence. Then the story continues.
 
-«Pon un cuento» without those marks still asks for the audio.
+So that it can also read a story that was already told, add «otra vez», «de nuevo», «repetir», or «repite» when you ask. For example: «pon un cuento de Nemo otra vez». If they have already heard all of them, Alexa asks «Ya les leí los cuentos que tenía. ¿Quieren que repita uno?»
 
-If you ask for help during the story, Alexa repeats the pause question. Pause, stop, or cancel pause the story. Resume continues it.
+«Pon un cuento» without naming Nemo, Los Thitos, Phoebe, a short story, or princesses still asks for the audio.
+
+If you ask for help during the story, Alexa repeats the pause question. If you say pause, stop, or cancel, Alexa cuts the story with «Dejamos el cuento aquí. Otro día les cuento.» After that it cannot be resumed. While the story is waiting for your answer, resume continues it.
 
 If the story cannot be read, you hear «No pude leer el cuento.»
 
@@ -157,16 +159,18 @@ Pending: this repository does not include the story text. What you hear comes fr
 
 Goal: send a notice or a free request to the bridge, without going through a bot.
 
+A notice is something Groki says out loud, exactly as you said it. A request is something Groki answers out loud. You hear both answers on Groki, not on the Echo.
+
 With the skill open:
 
 - Notice: «dile a Groki que diga…», «que Groki diga…», «avísale a Groki que…», or «manda un aviso a Groki…»
 - Request: «pregúntale a Groki…» or «pídele a Groki…»
 
-The skill sends the text to `POST /alexa/pedido`. If the bridge accepts it, you hear «Listo, se lo paso a Groki.» If it blocks it, you hear «Eso no se puede pedir por Alexa.»
+The skill sends the text to `POST /alexa/pedido`. If the bridge accepts it, you hear «Listo, se lo paso a Groki.» If the request is blocked, you hear «Eso no se puede pedir por Alexa.»
 
 If the notice or the request arrives empty, you hear «Repite el aviso.» or «Repite el pedido.» and the microphone stays open. If the text is longer than 240 characters, you hear «Eso es muy largo para mandarlo a Groki.» If many arrive in a row, you hear «Groki recibió muchos pedidos seguidos. Prueba en un momento.»
 
-If a game or an activity wait is open, a notice or a request is still sent. If the send closes the session, that game or that wait does not continue on the Echo.
+You can send a notice or a request during a game or an activity. Once it is sent, Alexa closes the skill and that game or that activity no longer continues on the Echo. During a written story, the notice or the request counts as your answer to the story.
 
 You should hear «Listo, se lo paso a Groki.»
 
@@ -200,6 +204,8 @@ During a game, «soy…», «respondo…», or «abre la actividad» do not open
 
 Goal: open an activity with Groki, join, answer, and leave, with the session open while the bridge waits.
 
+A shared activity is a turn-based question game among Groki, Alexa, the robot app, and the speaker.
+
 With the skill open:
 
 1. Say «actividad con Groki», «sigamos la actividad», or «abre la actividad».
@@ -221,21 +227,23 @@ Pending: this repository does not include the activity text. What you hear comes
 
 ## Groki pause
 
-Goal: pause a game or an activity and continue later, or pause a written story.
+Goal: pause a game or an activity and continue later, or cut a written story.
 
-Pause, stop, cancel, and resume look first at an open written story, then a game, then an activity wait. If nothing is open, they look for a pause saved for this Echo on `POST /alexa/pausa`.
+Pause, stop, cancel, and resume on `/alexa-groki` look first at an open written story, then an open game, then an activity wait, and if nothing is open they read `POST /alexa/pausa` with `accion` `leer` and `aparato` equal to `context.System.device.deviceId`. That route uses the same authentication as `POST /alexa/accion`. The body adds no fields outside `accion`, `aparato`, and, when saving, `pausa`.
 
-During a written story, pause, stop, or cancel pause the story. Resume continues it.
+During a written story, if you say pause, stop, or cancel, the skill asks to pause the story, Alexa says «Dejamos el cuento aquí. Otro día les cuento.», and the session closes. After that it cannot be resumed. While the story is waiting for your answer, resume continues it.
 
-During a game or an activity wait, say pause. If it is saved, you hear «En pausa.» and the session closes. If it cannot be saved, you hear «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» and you stay there.
+If a game or an activity wait is open and you say pause, the skill saves the state with `accion` `guardar` and closes the session. If it cannot save, it says «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» and leaves the session open.
 
-If nothing is open and a pause is saved: pause says «En pausa.» Stop or cancel end the saved game with the score, or leave the saved activity. Resume of a saved game repeats the question, the clue, or «¿Seguimos?». Resume of a saved activity returns to the wait if the activity is still open. If it is no longer open, it resumes the audio.
+If nothing is open and a pause is saved: Pause says «En pausa.» and leaves the pause. Stop or Cancel end the saved game with the score, or leave the saved activity, close the session, and delete the pause. Resume of a saved game waits to delete the pause and repeats the question, the clue, or «¿Seguimos?». Resume of a saved activity asks for `accion` `estado`. If the activity is still open, it waits to delete the pause and returns to the wait. If the status is not open, it deletes the pause and resumes the audio.
 
-Stop or cancel of an open game close the game with the score. Stop or cancel of an open activity leave that activity.
+If you stop or cancel an open game, the game ends with the score. If you stop or cancel an open activity, you leave that activity. In both cases the pause for that device is deleted. If a turn ends the game, it also deletes the pause.
 
-Asking for a song, a story, a game, or an open activity deletes that Echo's pause. If opening the activity needs the name, the pause stays until the activity is open. One Echo's pause is not read on another.
+Asking for a song, an audio story, a written story, a game, or an open activity deletes that device's pause. If opening the activity asks for the name, the pause stays until the activity is open. A failure to delete does not stop playback or continuation. Audio Player notices do not delete the pause. One device's pause is not read on another. The bridge deletes the pause after 30 minutes.
 
-If there is no story, game, activity, or pause, pause, stop, and cancel stop the audio and Alexa says nothing. Resume continues the audio. If there is nothing to resume, you hear «No hay audio para reanudar.»
+Each Groki request has a budget of 7.5 seconds. `POST /alexa/pausa` waits at most 1.5 seconds. Leave, status, open, and join use the smaller of `COS_WEBHOOK_TIMEOUT_MS` and what remains of the budget. If the session stays open, the skill waits for the delete. If the session closes because of Stop, Cancel, or new audio, the delete can continue after the response.
+
+If there is no story, game, activity, or saved pause, pause, stop, and cancel stop the audio and Alexa says nothing. Resume continues the audio. If there is nothing to resume, you hear «No hay audio para reanudar.»
 
 You should hear «En pausa.» when you pause a game or an activity, and the question or the wait when you resume.
 

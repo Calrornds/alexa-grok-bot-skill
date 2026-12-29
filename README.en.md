@@ -119,10 +119,11 @@ With the skill open:
 2. The Echo asks the bridge for the audio and plays it. For a song, the service also asks Groki to dance.
 3. Say "pon un cuento" or "pon el cuento" if you want a story. A story does not ask for dance. That request still asks the bridge for the audio.
 4. If you ask for a story about Nemo, Los Thitos, Phoebe, a short one, or princesses, Alexa reads the written story. For example: "pon un cuento de Nemo", "cuéntame un cuento de Los Thitos", "léeme un cuento de Phoebe", "un cuento cortito", or "pon un cuento de princesas".
-5. Alexa reads what the bridge returns, keeps the microphone open, and waits for your answer or for silence. Then the story continues. If you say "repetir", "repite", "otra vez", or "de nuevo" together with those marks, it asks to repeat the story.
-6. If you ask for help during the story, Alexa repeats the question. Pause, stop, or cancel pause the story. Resume continues it.
+5. Alexa reads what the bridge returns, keeps the microphone open, and waits for your answer or for silence. Then the story continues.
+6. So that it can also read a story that was already told, add "otra vez", "de nuevo", "repetir", or "repite" when you ask. For example: "pon un cuento de Nemo otra vez". If they have already heard all of them, Alexa asks "Ya les leí los cuentos que tenía. ¿Quieren que repita uno?"
+7. If you ask for help during the story, Alexa repeats the question. If you say pause, stop, or cancel, Alexa cuts the story with "Dejamos el cuento aquí. Otro día les cuento." After that it cannot be resumed. While the story is waiting for your answer, resume continues it.
 
-Pause, stop, cancel, or resume the audio with the usual Alexa controls. Resume does not ask for dance. If a game or an activity is open, those controls follow what is open.
+Pause, stop, cancel, or resume the audio with the usual Alexa controls. Resume does not ask for dance. If a written story, a game, or an activity is in progress, those controls act on that.
 
 If the bridge does not answer the audio, you hear "No pude obtener el audio del puente." If the URL is not HTTPS or is not on the same website as the bridge, you hear "Esa URL de audio no es válida." If the written story cannot be read, you hear "No pude leer el cuento."
 
@@ -149,16 +150,16 @@ If Groki is not connected, you hear "Groki no está conectado." If the bridge is
 
 ### Notice and request
 
-With the skill open:
+A notice is something Groki says out loud, exactly as you said it. A request is something Groki answers out loud. You hear both answers on Groki, not on the Echo. With the skill open:
 
 1. Say "dile a Groki que diga…", "que Groki diga…", "avísale a Groki que…", or "manda un aviso a Groki…".
 2. Say "pregúntale a Groki…" or "pídele a Groki…" for a request.
 3. If Groki accepts it, you hear "Listo, se lo paso a Groki."
-4. If it cannot be asked through Alexa, you hear "Eso no se puede pedir por Alexa."
+4. If the request is blocked, you hear "Eso no se puede pedir por Alexa."
 
 If the notice or the request arrives empty, you hear "Repite el aviso." or "Repite el pedido." If the text is too long, you hear "Eso es muy largo para mandarlo a Groki." If many arrive in a row, you hear "Groki recibió muchos pedidos seguidos. Prueba en un momento."
 
-If a game or an activity wait is open, a notice or a request is still sent. If the send closes the session, that game or that wait does not continue on the Echo.
+You can send a notice or a request during a game or an activity. Once it is sent, Alexa closes the skill and that game or that activity no longer continues on the Echo. During a written story, the notice or the request counts as your answer to the story.
 
 You should hear "Listo, se lo paso a Groki." after an accepted notice or request.
 
@@ -224,7 +225,7 @@ If you say something other than "listo", Alexa repeats "Cuando lo tengas, di lis
 
 ### Shared activities
 
-With the skill open:
+A shared activity is a turn-based question game among Groki, Alexa, the robot app, and the speaker. With the skill open:
 
 1. Say "actividad con Groki", "sigamos la actividad", or "abre la actividad".
 2. Alexa speaks what the bridge answers. If it waits for an answer, it adds "Di respondo y luego tu respuesta."
@@ -248,11 +249,11 @@ Pending: this repository does not include the activity text. What you hear comes
 1. During a game or an activity, say pause. If it is saved, you hear "En pausa."
 2. If it cannot be saved, you hear "No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar."
 3. Open the skill again and say resume. In a game, Alexa repeats the question, the clue, or "¿Seguimos?" In an activity, it returns to the wait if the activity is still open.
-4. Say stop or cancel to end what was saved. In a game you hear the score.
+4. If you want to end it instead of continuing, open the skill and say stop or cancel. In a game you hear the score.
 
-During a written story, pause, stop, or cancel pause the story. Resume continues it.
+During a written story, if you say pause, stop, or cancel, Alexa cuts the story. After that it cannot be resumed. While the story is waiting for your answer, resume continues it.
 
-If there is no story, game, or activity, pause, stop, and cancel stop the audio.
+If there is no story, game, activity, or saved pause, pause, stop, and cancel stop the audio.
 
 You should hear "En pausa." when you pause a game or an activity, and the question or the wait when you resume.
 

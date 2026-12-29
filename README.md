@@ -119,10 +119,11 @@ Con la skill abierta:
 2. El Echo pide el audio al puente y lo reproduce. En una canción, el servicio pide también que Groki baile.
 3. Di «pon un cuento» o «pon el cuento» si quieres un cuento. El cuento no pide baile. Ese pedido sigue pidiendo el audio al puente.
 4. Si pides un cuento de Nemo, de Los Thitos, de Phoebe, uno cortito o uno de princesas, Alexa lee el cuento escrito. Por ejemplo: «pon un cuento de Nemo», «cuéntame un cuento de Los Thitos», «léeme un cuento de Phoebe», «un cuento cortito» o «pon un cuento de princesas».
-5. Alexa lee lo que entrega el puente, deja el micrófono abierto y espera tu respuesta o el silencio. Después sigue el cuento. Si dices «repetir», «repite», «otra vez» o «de nuevo» junto con esas marcas, pide repetir el cuento.
-6. Si pides ayuda durante el cuento, Alexa repite la pregunta. Pausa, para o cancela pausan el cuento. Reanudar lo sigue.
+5. Alexa lee lo que entrega el puente, deja el micrófono abierto y espera tu respuesta o el silencio. Después sigue el cuento.
+6. Para que también pueda leer un cuento ya contado, añade «otra vez», «de nuevo», «repetir» o «repite» al pedirlo. Por ejemplo: «pon un cuento de Nemo otra vez». Si ya leyeron todos, Alexa pregunta «Ya les leí los cuentos que tenía. ¿Quieren que repita uno?»
+7. Si pides ayuda durante el cuento, Alexa repite la pregunta. Si dices pausa, para o cancela, Alexa corta el cuento con «Dejamos el cuento aquí. Otro día les cuento.» Después ya no se puede reanudar. Mientras el cuento espera tu respuesta, reanudar lo sigue.
 
-Pausa, para, cancela o reanuda el audio con los controles normales de Alexa. Reanudar no pide baile. Si hay un juego o una actividad, esos controles siguen lo que está abierto.
+Pausa, para, cancela o reanuda el audio con los controles normales de Alexa. Reanudar no pide baile. Si hay un cuento escrito, un juego o una actividad en curso, esos controles actúan sobre eso.
 
 Si el puente no responde al audio, oyes «No pude obtener el audio del puente.» Si la URL no es HTTPS o no está en el mismo sitio web que el puente, oyes «Esa URL de audio no es válida.» Si no se puede leer el cuento escrito, oyes «No pude leer el cuento.»
 
@@ -149,16 +150,16 @@ Si Groki no está conectado, oyes «Groki no está conectado.» Si el puente no 
 
 ### Aviso y pedido
 
-Con la skill abierta:
+Un aviso es algo que Groki dice tal cual, en voz alta. Un pedido es algo que Groki te contesta en voz alta. Las dos respuestas las oyes en Groki, no en el Echo. Con la skill abierta:
 
 1. Di «dile a Groki que diga…», «que Groki diga…», «avísale a Groki que…» o «manda un aviso a Groki…».
 2. Di «pregúntale a Groki…» o «pídele a Groki…» para un pedido.
 3. Si Groki lo acepta, oyes «Listo, se lo paso a Groki.»
-4. Si no se puede pedir por Alexa, oyes «Eso no se puede pedir por Alexa.»
+4. Si el pedido está bloqueado, oyes «Eso no se puede pedir por Alexa.»
 
 Si el aviso o el pedido llega vacío, oyes «Repite el aviso.» o «Repite el pedido.» Si el texto es muy largo, oyes «Eso es muy largo para mandarlo a Groki.» Si llegan muchos seguidos, oyes «Groki recibió muchos pedidos seguidos. Prueba en un momento.»
 
-Si hay un juego o una actividad en espera, un aviso o un pedido se envía igual. Si el envío cierra la sesión, esa partida o esa espera no sigue en el Echo.
+Puedes mandar un aviso o un pedido durante un juego o una actividad. Una vez enviado, Alexa cierra la skill y ese juego o esa actividad ya no sigue en el Echo. Durante un cuento escrito, el aviso o el pedido cuenta como tu respuesta al cuento.
 
 Deberías oír «Listo, se lo paso a Groki.» después de un aviso o un pedido aceptado.
 
@@ -224,7 +225,7 @@ Si dices otra cosa en vez de «listo», Alexa repite «Cuando lo tengas, di list
 
 ### Actividades compartidas
 
-Con la skill abierta:
+Una actividad compartida es un juego de preguntas por turnos entre Groki, Alexa, la app del robot y el parlante. Con la skill abierta:
 
 1. Di «actividad con Groki», «sigamos la actividad» o «abre la actividad».
 2. Alexa dice lo que responde el puente. Si espera una respuesta, añade «Di respondo y luego tu respuesta.»
@@ -248,11 +249,11 @@ Pendiente: este repositorio no incluye el texto de la actividad. Lo que oyes lo 
 1. Durante un juego o una actividad, di pausa. Si se guarda, oyes «En pausa.»
 2. Si no se puede guardar, oyes «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.»
 3. Abre la skill otra vez y di reanudar. En un juego, Alexa repite la pregunta, la pista o «¿Seguimos?» En una actividad, vuelve a la espera si sigue abierta.
-4. Di para o cancela para terminar lo guardado. En un juego oyes el puntaje.
+4. Si en vez de seguir quieres terminarlo, abre la skill y di para o cancela. En un juego oyes el puntaje.
 
-Durante un cuento escrito, pausa, para o cancela pausan el cuento. Reanudar lo sigue.
+Durante un cuento escrito, si dices pausa, para o cancela, Alexa corta el cuento. Después ya no se puede reanudar. Mientras el cuento espera tu respuesta, reanudar lo sigue.
 
-Si no hay cuento, juego ni actividad, pausa, para y cancela detienen el audio.
+Si no hay cuento, juego, actividad ni pausa guardada, pausa, para y cancela detienen el audio.
 
 Deberías oír «En pausa.» al pausar un juego o una actividad, y la pregunta o la espera al reanudar.
 

@@ -77,7 +77,7 @@ const FACE_TO_EMOCION: Record<string, GrokiEmocion> = {
   gracioso: "silly",
 };
 
-const NAME_PATTERN = GROKI_NAME_VARIANTS.map((name) =>
+export const NAME_PATTERN = GROKI_NAME_VARIANTS.map((name) =>
   name.replace(/\s+/g, "\\s+"),
 ).join("|");
 
@@ -106,10 +106,7 @@ function isJukebox(folded: string): boolean {
     /\bpon(er)?\s+(la\s+)?cancion\b/.test(folded) ||
     /\bpon(er)?\s+mi\s+ultima\s+cancion\b/.test(folded) ||
     /\bpon(er)?\s+(la\s+)?musica\b/.test(folded) ||
-    /\bpon(er)?\s+una\s+cancion\s+de\s+/.test(folded) ||
-    new RegExp(`\\bpon(er)?\\s+una\\s+cancion\\s+de\\s+(${NAME_PATTERN})\\b`).test(
-      folded,
-    )
+    /\bpon(er)?\s+una\s+cancion\s+de\s+/.test(folded)
   );
 }
 
@@ -129,7 +126,6 @@ export function parseGrokiCommand(spoken: string): GrokiCommand {
 
   if (
     folded === "hora de dormir" ||
-    new RegExp(`^(?:${NAME_PATTERN})\\s+a\\s+dormir$`).test(folded) ||
     new RegExp(`\\b(?:${NAME_PATTERN})\\s+a\\s+dormir\\b`).test(folded)
   ) {
     return { kind: "accion", accion: "dormir" };

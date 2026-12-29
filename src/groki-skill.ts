@@ -13,11 +13,24 @@ import {
   postGrokiActividad,
   postGrokiPausa,
   postGrokiPedido,
+  postGrokiTurno,
   type GrokiActividadRequest,
   type GrokiActividadResult,
   type GrokiPausa,
   type GrokiPedidoTipo,
 } from "./robot-groki.js";
+import {
+  closeGrokiConversacion,
+  conversacionTurnoFromIntent,
+  createGrokiConversacionSesion,
+  dropGrokiConversacionAttributes,
+  GROKI_TURNO_SPEECH,
+  GROKI_TURNO_TEXTO_MAX,
+  grokiTurnoTimeoutMs,
+  keepGrokiConversacion,
+  readGrokiConversacionSesion,
+  speakGrokiTurno,
+} from "./groki-turno.js";
 import {
   GROKI_CUENTO_RESPUESTA_MAX,
   postGrokiCuento,
@@ -980,6 +993,83 @@ export async function handleGrokiAlexaEnvelope(
   );
 }
 
+function openGrokiConversacion(envelope: GrokiAlexaEnvelope): SkillEnvelope {
+  if (!readDeviceId(envelope)) {
+    return speechSkillResponse(GROKI_TURNO_SPEECH.noDevice, {
+      endSession: true,
+    });
+  }
+  return keepGrokiConversacion(
+    createGrokiConversacionSesion(),
+    GROKI_TURNO_SPEECH.ask,
+  );
+}
+
+async function runGrokiConversacionTurno(
+  config: AppConfig,
+  envelope: GrokiAlexaEnvelope,
+  sesion: string,
+  texto: string,
+  deadline: number,
+): Promise<SkillEnvelope> {
+  const aparato = readDeviceId(envelope);
+  if (!aparato) {
+    return keepGrokiConversacion(sesion, GROKI_TURNO_SPEECH.noDevice);
+  }
+  if (texto.length > GROKI_TURNO_TEXTO_MAX) {
+    return keepGrokiConversacion(sesion, GROKI_TURNO_SPEECH.tooLong);
+  }
+  const posted = await postGrokiTurno(
+    config.robotBridge,
+    { sesion, aparato, texto },
+    grokiTurnoTimeoutMs(config.cosWebhookTimeoutMs, remainingBudgetMs(deadline)),
+  );
+  if (!posted.ok) {
+    return keepGrokiConversacion(sesion, GROKI_TURNO_SPEECH.wait);
+  }
+  return speakGrokiTurno(sesion, posted);
+}
+
+async function handleGrokiYesNo(
+  config: AppConfig,
+  envelope: GrokiAlexaEnvelope,
+  spoken: "sí" | "no",
+  waitUntil: GrokiWaitUntil | undefined,
+  deadline: number,
+): Promise<SkillEnvelope> {
+  const cuentoSesion = readGrokiCuentoSesion(envelope.session?.attributes);
+  if (cuentoSesion) {
+    return continueCuento(config, cuentoSesion, spoken);
+  }
+  const gameState = readGrokiJuegoState(envelope.session?.attributes);
+  if (gameState) {
+    return forgetPausaIfGameEnded(
+      config,
+      envelope,
+      waitUntil,
+      deadline,
+      juegoEnvelope(await playGrokiGameTurn(config, gameState, spoken)),
+    );
+  }
+  const actividadEspera = readGrokiActividadEspera(envelope.session?.attributes);
+  if (actividadEspera === "respuesta") {
+    return runActividad(config, { accion: "responder", texto: spoken });
+  }
+  if (actividadEspera === "nombre") {
+    return openActividad(
+      config,
+      envelope,
+      { accion: "unirse", perfil: spoken },
+      waitUntil,
+      deadline,
+    );
+  }
+  return speechSkillResponse(GROKI_SPEECH.unrecognized, {
+    endSession: false,
+    reprompt: GROKI_SPEECH.help,
+  });
+}
+
 async function dispatchGrokiAlexaEnvelope(
   config: AppConfig,
   envelope: GrokiAlexaEnvelope,
@@ -1001,9 +1091,15 @@ async function dispatchGrokiAlexaEnvelope(
     });
   }
 
+  const conversacionSesion = readGrokiConversacionSesion(
+    envelope.session?.attributes,
+  );
   const cuentoSesion = readGrokiCuentoSesion(envelope.session?.attributes);
 
   if (type === "SessionEndedRequest") {
+    if (conversacionSesion) {
+      return { version: "1.0", response: { shouldEndSession: true } };
+    }
     if (cuentoSesion) {
       await postGrokiCuento(
         config.robotBridge,
@@ -1017,11 +1113,63 @@ async function dispatchGrokiAlexaEnvelope(
   const gameState = readGrokiJuegoState(envelope.session?.attributes);
 
   if (type === "IntentRequest") {
+    if (conversacionSesion) {
+      const turno = conversacionTurnoFromIntent(
+        intentName,
+        request?.intent?.slots,
+      );
+      switch (turno.kind) {
+        case "close":
+          return closeGrokiConversacion();
+        case "exit":
+          if (envelope.session) {
+            envelope.session.attributes = dropGrokiConversacionAttributes(
+              envelope.session.attributes,
+            );
+          }
+          break;
+        case "reask":
+          return keepGrokiConversacion(
+            conversacionSesion,
+            GROKI_TURNO_SPEECH.ask,
+          );
+        case "texto":
+          return runGrokiConversacionTurno(
+            config,
+            envelope,
+            conversacionSesion,
+            turno.texto,
+            deadline,
+          );
+        default: {
+          const exhaustive: never = turno;
+          return exhaustive;
+        }
+      }
+    }
+
     if (isLifecycleIntent(intentName)) {
       return handleGrokiLifecycle(
         config,
         envelope,
         intentName,
+        waitUntil,
+        deadline,
+      );
+    }
+
+    if (intentName === "GrokiConversarIntent") {
+      return openGrokiConversacion(envelope);
+    }
+
+    if (
+      intentName === "AMAZON.YesIntent" ||
+      intentName === "AMAZON.NoIntent"
+    ) {
+      return handleGrokiYesNo(
+        config,
+        envelope,
+        intentName === "AMAZON.YesIntent" ? "sí" : "no",
         waitUntil,
         deadline,
       );

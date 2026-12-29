@@ -1391,4 +1391,312 @@ describe("CAL-1327 saved pause lookup", () => {
       },
     );
   });
+
+  it("the four intents with deviceId and pausa null keep the nothing-open replies", async () => {
+    await withFetch(
+      async (input) => {
+        if (String(input) === PAUSA_URL) {
+          return new Response(JSON.stringify({ ok: true, pausa: null }), {
+            status: 200,
+          });
+        }
+        return new Response("{}", { status: 200 });
+      },
+      async () => {
+        for (const intentName of [
+          "AMAZON.PauseIntent",
+          "AMAZON.StopIntent",
+          "AMAZON.CancelIntent",
+        ]) {
+          const res = await postPath(
+            "/alexa-groki",
+            grokiEnvelope({ intentName, deviceId: DEVICE }),
+          );
+          const json = (await res.json()) as {
+            response: { directives?: Array<{ type: string }> };
+          };
+          expect(json.response.directives).toEqual([{ type: "AudioPlayer.Stop" }]);
+        }
+        const resume = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({
+            intentName: "AMAZON.ResumeIntent",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(speechText(await resume.json())).toBe(SPEECH.resumeFailed);
+      },
+    );
+  });
+
+  it("Stop and Cancel when the pause read fails still stop playback", async () => {
+    await withFetch(
+      async (input) => {
+        if (String(input) === PAUSA_URL) {
+          return new Response("nope", { status: 500 });
+        }
+        return new Response("{}", { status: 200 });
+      },
+      async () => {
+        for (const intentName of ["AMAZON.StopIntent", "AMAZON.CancelIntent"]) {
+          const res = await postPath(
+            "/alexa-groki",
+            grokiEnvelope({ intentName, deviceId: DEVICE }),
+          );
+          const json = (await res.json()) as {
+            response: { directives?: Array<{ type: string }> };
+          };
+          expect(json.response.directives).toEqual([{ type: "AudioPlayer.Stop" }]);
+        }
+      },
+    );
+  });
+
+  it("Pause on a saved pause says En pausa and leaves the pause", async () => {
+    const saved = {
+      tipo: "juego",
+      juego: "trivia",
+      turno: 0,
+      puntaje: 0,
+      pista: "0",
+    };
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          const body = JSON.parse(String(init?.body)) as { accion: string };
+          if (body.accion === "leer") {
+            return new Response(JSON.stringify({ ok: true, pausa: saved }), {
+              status: 200,
+            });
+          }
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        return new Response("{}", { status: 200 });
+      },
+      async (spy) => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(speechText(await res.json())).toBe("En pausa.");
+        expect(
+          spy.mock.calls.some((call) => {
+            if (String(call[0]) !== PAUSA_URL) return false;
+            const body = JSON.parse(String((call[1] as RequestInit).body)) as {
+              accion: string;
+            };
+            return body.accion === "borrar";
+          }),
+        ).toBe(false);
+      },
+    );
+  });
+
+  it("new audio deletes the saved pause, and a failed delete still plays", async () => {
+    let saved: unknown = {
+      tipo: "juego",
+      juego: "trivia",
+      turno: 0,
+      puntaje: 0,
+      pista: "0",
+    };
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          const body = JSON.parse(String(init?.body)) as { accion: string };
+          if (body.accion === "borrar") {
+            return new Response("nope", { status: 500 });
+          }
+          return new Response(JSON.stringify({ ok: true, pausa: saved }), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify({ url: AUDIO, token: "" }), {
+          status: 200,
+        });
+      },
+      async () => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({
+            intentName: "GrokiJukeboxIntent",
+            query: "pon la música",
+            deviceId: DEVICE,
+          }),
+        );
+        const json = (await res.json()) as {
+          response: { directives?: Array<{ type: string }> };
+        };
+        expect(json.response.directives?.[0]?.type).toBe("AudioPlayer.Play");
+      },
+    );
+
+    saved = {
+      tipo: "juego",
+      juego: "trivia",
+      turno: 0,
+      puntaje: 0,
+      pista: "0",
+    };
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          const body = JSON.parse(String(init?.body)) as { accion: string };
+          if (body.accion === "borrar") {
+            saved = null;
+            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          }
+          return new Response(JSON.stringify({ ok: true, pausa: saved }), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify({ url: AUDIO, token: "" }), {
+          status: 200,
+        });
+      },
+      async () => {
+        await postPath(
+          "/alexa-groki",
+          grokiEnvelope({
+            intentName: "GrokiJukeboxIntent",
+            query: "pon la música",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(saved).toBeNull();
+      },
+    );
+  });
+
+  it("an AudioPlayer event does not delete a saved pause", async () => {
+    await withFetch(
+      async (input) => {
+        if (String(input) === PAUSA_URL) {
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        return new Response("{}", { status: 200 });
+      },
+      async (spy) => {
+        await postPath(
+          "/alexa-groki",
+          grokiEnvelope({
+            type: "AudioPlayer.PlaybackStarted",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(spy.mock.calls.some((call) => String(call[0]) === PAUSA_URL)).toBe(
+          false,
+        );
+      },
+    );
+  });
+
+  it("a state other than abierta deletes the pause and continues with audio", async () => {
+    let deleted = false;
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          const body = JSON.parse(String(init?.body)) as { accion: string };
+          if (body.accion === "leer") {
+            return new Response(
+              JSON.stringify({
+                ok: true,
+                pausa: { tipo: "actividad", espera: "respuesta" },
+              }),
+              { status: 200 },
+            );
+          }
+          if (body.accion === "borrar") {
+            deleted = true;
+            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          }
+        }
+        if (String(input).includes("/alexa/actividad")) {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              estado: "terminada",
+              decir: "La actividad terminó.",
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ url: AUDIO, token: "" }), {
+          status: 200,
+        });
+      },
+      async () => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({
+            intentName: "AMAZON.ResumeIntent",
+            deviceId: DEVICE,
+            audioToken: AUDIO,
+            audioOffset: 1200,
+          }),
+        );
+        const json = (await res.json()) as {
+          response: {
+            directives?: Array<{
+              type: string;
+              audioItem?: { stream?: { url?: string } };
+            }>;
+          };
+        };
+        expect(deleted).toBe(true);
+        expect(json.response.directives?.[0]?.type).toBe("AudioPlayer.Play");
+      },
+    );
+  });
+
+  it("waitUntil lets a pause delete finish after the reply", async () => {
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pending: Promise<unknown>[] = [];
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          const body = JSON.parse(String(init?.body)) as { accion: string };
+          if (body.accion === "borrar") {
+            await held;
+            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          }
+        }
+        return new Response(JSON.stringify({ url: AUDIO, token: "" }), {
+          status: 200,
+        });
+      },
+      async () => {
+        const res = await handleHttpRequest(
+          new Request("http://127.0.0.1/alexa-groki", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(
+              grokiEnvelope({
+                intentName: "GrokiJukeboxIntent",
+                query: "pon la música",
+                deviceId: DEVICE,
+              }),
+            ),
+          }),
+          testConfig(),
+          (promise) => {
+            pending.push(promise);
+          },
+        );
+        const json = (await res.json()) as {
+          response: { directives?: Array<{ type: string }> };
+        };
+        expect(json.response.directives?.[0]?.type).toBe("AudioPlayer.Play");
+        expect(pending).toHaveLength(1);
+        release?.();
+        await Promise.all(pending);
+      },
+    );
+  });
 });

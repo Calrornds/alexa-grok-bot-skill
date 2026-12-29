@@ -89,11 +89,20 @@ export type GrokiActividadResult =
 
 const GROKI_ACTIVIDAD_DECIR_MAX = 600;
 
+export const GROKI_PAUSA_TIMEOUT_MS = 1500;
+
 export function grokiBridgeTimeoutMs(configuredMs: number): number {
   if (!Number.isFinite(configuredMs) || configuredMs <= 0) {
     return GROKI_BRIDGE_TIMEOUT_MS;
   }
   return Math.min(configuredMs, GROKI_BRIDGE_TIMEOUT_MS);
+}
+
+export function grokiPausaTimeoutMs(configuredMs: number): number {
+  if (!Number.isFinite(configuredMs) || configuredMs <= 0) {
+    return GROKI_PAUSA_TIMEOUT_MS;
+  }
+  return Math.min(configuredMs, GROKI_PAUSA_TIMEOUT_MS);
 }
 
 export async function fetchGrokiCanciones(
@@ -554,7 +563,7 @@ export async function postGrokiPausa(
     bridge,
     "/alexa/pausa",
     pausaBody(request),
-    timeoutMs,
+    grokiPausaTimeoutMs(timeoutMs),
     fetchImpl,
   );
   if (!posted.ok) {

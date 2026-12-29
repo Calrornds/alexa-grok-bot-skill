@@ -5,8 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "../src/config.js";
 import { handleHttpRequest } from "../src/http-app.js";
 import { GROKI_SPEECH } from "../src/groki-skill.js";
-import { SPEECH } from "../src/speech.js";
-import { postGrokiActividad } from "../src/robot-groki.js";
+import { postGrokiActividad, postGrokiPausa } from "../src/robot-groki.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -817,10 +816,13 @@ describe("CAL-1327 activity pause", () => {
   const PAUSA_URL = "https://bridge.example/alexa/pausa";
 
   function pausaStore() {
-    let saved: unknown = null;
+    const saved = new Map<string, unknown>();
     return {
+      savedFor(aparato: string) {
+        return saved.get(aparato) ?? null;
+      },
       get saved() {
-        return saved;
+        return saved.get(DEVICE) ?? null;
       },
       handle(
         input: RequestInfo | URL,
@@ -830,18 +832,23 @@ describe("CAL-1327 activity pause", () => {
         if (String(input) === PAUSA_URL) {
           const body = JSON.parse(String(init?.body)) as {
             accion: string;
+            aparato: string;
             pausa?: unknown;
           };
           if (body.accion === "guardar") {
-            saved = body.pausa ?? null;
+            saved.set(body.aparato, body.pausa ?? null);
             return new Response(JSON.stringify({ ok: true }), { status: 200 });
           }
           if (body.accion === "leer") {
-            return new Response(JSON.stringify({ ok: true, pausa: saved }), {
-              status: 200,
-            });
+            return new Response(
+              JSON.stringify({
+                ok: true,
+                pausa: saved.get(body.aparato) ?? null,
+              }),
+              { status: 200 },
+            );
           }
-          saved = null;
+          saved.delete(body.aparato);
           return new Response(JSON.stringify({ ok: true }), { status: 200 });
         }
         return new Response(JSON.stringify(actividad), { status: 200 });
@@ -1024,5 +1031,156 @@ describe("CAL-1327 activity pause", () => {
         expect(store.saved).toBeNull();
       },
     );
+  });
+
+  it("Stop and Cancel of an open activity close the session whatever salir returns", async () => {
+    for (const intentName of ["AMAZON.StopIntent", "AMAZON.CancelIntent"]) {
+      const store = pausaStore();
+      await withFetch(
+        async (input, init) =>
+          store.handle(
+            input,
+            init,
+            abierta({ decir: "Sigue abierta.", espera_respuesta: true }),
+          ),
+        async (spy) => {
+          const ended = await postGroki(
+            grokiEnvelope({
+              intentName,
+              attributes: { grokiActividadEspera: "respuesta" },
+              deviceId: DEVICE,
+            }),
+          );
+          expect(ended.json.response.shouldEndSession).toBe(true);
+          expect(ended.json.sessionAttributes?.grokiActividadEspera).toBeUndefined();
+          expect(
+            actividadCalls(spy).some((call) => {
+              const body = JSON.parse(String((call[1] as RequestInit).body)) as {
+                accion: string;
+              };
+              return body.accion === "salir";
+            }),
+          ).toBe(true);
+        },
+      );
+    }
+  });
+
+  it("perfil_desconocido keeps the pause until the activity is open", async () => {
+    const store = pausaStore();
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          return store.handle(input, init, {});
+        }
+        const body = JSON.parse(String(init?.body ?? "{}")) as { accion: string };
+        if (body.accion === "abrir") {
+          return new Response(
+            JSON.stringify(
+              estadoOnly("perfil_desconocido", "No encontré ese nombre."),
+            ),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify(abierta({ decir: "Empieza.", espera_respuesta: true })),
+          { status: 200 },
+        );
+      },
+      async () => {
+        await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.PauseIntent",
+            attributes: { grokiActividadEspera: "respuesta" },
+            deviceId: DEVICE,
+          }),
+        );
+        const asked = await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiActividadIntent",
+            deviceId: DEVICE,
+          }),
+        );
+        expect(asked.json.sessionAttributes).toEqual({
+          grokiActividadEspera: "nombre",
+        });
+        expect(store.saved).toEqual({ tipo: "actividad", espera: "respuesta" });
+        await postGroki(
+          grokiEnvelope({
+            intentName: "GrokiActividadUnirseIntent",
+            perfil: "Ana",
+            attributes: { grokiActividadEspera: "nombre" },
+            deviceId: DEVICE,
+          }),
+        );
+        expect(store.saved).toBeNull();
+      },
+    );
+  });
+});
+
+describe("CAL-1327 pause reader", () => {
+  const bridge = {
+    url: BRIDGE,
+    token: "bridge-token",
+    cfAccessClientId: "cf-id",
+    cfAccessClientSecret: "cf-secret",
+  };
+
+  it("rejects extra fields and invalid types on a saved pause", async () => {
+    const cases = [
+      {
+        ok: true,
+        pausa: {
+          tipo: "juego",
+          juego: "trivia",
+          turno: 0,
+          puntaje: 0,
+          pista: "0",
+          extra: true,
+        },
+      },
+      {
+        ok: true,
+        pausa: {
+          tipo: "juego",
+          juego: "trivia",
+          turno: "0",
+          puntaje: 0,
+          pista: "0",
+        },
+      },
+      {
+        ok: true,
+        pausa: { tipo: "actividad", espera: "respuesta", extra: 1 },
+      },
+    ];
+    for (const body of cases) {
+      const result = await postGrokiPausa(
+        bridge,
+        { accion: "leer", aparato: "amzn1.ask.device.test-device" },
+        6000,
+        async () => new Response(JSON.stringify(body), { status: 200 }),
+      );
+      expect(result).toEqual({ ok: false, reason: "failed" });
+    }
+  });
+
+  it("caps a pause POST under 1.5 seconds even when asked for 7000", async () => {
+    const started = Date.now();
+    const result = await postGrokiPausa(
+      bridge,
+      { accion: "leer", aparato: "amzn1.ask.device.test-device" },
+      7000,
+      async (_input, init) =>
+        new Promise((_, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+          });
+        }),
+    );
+    expect(result).toEqual({ ok: false, reason: "failed" });
+    expect(Date.now() - started).toBeLessThan(2500);
+    expect(Date.now() - started).toBeGreaterThan(1000);
   });
 });

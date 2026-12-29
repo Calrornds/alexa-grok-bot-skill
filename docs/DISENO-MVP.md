@@ -149,6 +149,14 @@ Tesoro: tres pistas, en este orden: algo azul, un juguete, algo rojo. Cuando dic
 
 Si el puente falla durante un juego, oyes el aviso y la sesión sigue abierta. Un juego en la skill de bots no empieza: ese pedido va a Chief.
 
+## Pausa de Groki
+
+Pausa, parar, cancelar y reanudar en `/alexa-groki` miran primero un cuento escrito abierto, luego un juego abierto, luego una espera de actividad, y si no hay nada abierto leen `POST /alexa/pausa` con `accion` `leer` y `aparato` igual a `context.System.device.deviceId`. Esa ruta usa la misma autenticación que `POST /alexa/accion`. El cuerpo no añade campos fuera de `accion`, `aparato` y, al guardar, `pausa`.
+
+Si hay un juego o una espera de actividad y dices pausa, la skill guarda el estado con `accion` `guardar` y cierra la sesión. Si no puede guardar, dice «No pude guardar la pausa. Seguimos aquí. Di para para terminar.» y deja la sesión abierta. Parar o cancelar un juego o una actividad abierta cierra esa partida o esa actividad y borra la pausa de ese aparato. Reanudar un juego guardado repite la pregunta, la pista o «¿Seguimos?». Reanudar una actividad guardada pide `accion` `estado`. Si la actividad sigue abierta, vuelve a la espera. Si el estado no es abierta, borra la pausa y reanuda el audio.
+
+Pedir una canción, un cuento, un juego o una actividad abierta borra la pausa de ese aparato. Si abrir la actividad pide el nombre, la pausa se queda hasta que la actividad quede abierta. Un fallo al borrar no impide reproducir ni seguir. Los avisos de Audio Player no borran la pausa. La pausa de un aparato no se lee en otro.
+
 ## Estación de música, Plan A
 
 El puente `grok-bot-robot` corre en una máquina virtual sin Bluetooth. El ESP32-S3 del robot solo tiene Bluetooth de bajo consumo, no audio Bluetooth clásico. Plan A usa esta skill para que el Echo Dot reproduzca audio del puente por HTTPS. Alexa usa Audio Player para esa reproducción. No hay Bluetooth en este camino.
@@ -215,6 +223,6 @@ Un celular viejo en casa recibe el audio del puente por internet y lo pasa al Ec
 
 Este repositorio no incluye el puente del robot. La reproducción en el Echo solo funciona si ese servicio responde en `ROBOT_BRIDGE_URL` (`GET /alexa/canciones`) con una URL HTTPS del mismo sitio web.
 
-Los controles, las rutinas y los juegos de Groki solo funcionan si ese mismo puente atiende `POST /alexa/accion`, `POST /alexa/juego` y `POST /alexa/tesoro`.
+Los controles, las rutinas, los juegos y la pausa de Groki solo funcionan si ese mismo puente atiende `POST /alexa/accion`, `POST /alexa/juego`, `POST /alexa/tesoro`, `POST /alexa/actividad` y `POST /alexa/pausa`.
 
 El paquete de Groki en este repositorio solo trae el modelo `es-ES`.

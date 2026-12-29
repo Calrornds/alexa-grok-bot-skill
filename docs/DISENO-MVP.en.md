@@ -149,6 +149,14 @@ Treasure: three clues, in this order: something blue, a toy, something red. When
 
 If the bridge fails during a game, you hear the notice and the session stays open. A game in the bots skill does not start: that request goes to Chief.
 
+## Groki pause
+
+Pause, stop, cancel, and resume on `/alexa-groki` look first at an open written story, then an open game, then an activity wait, and if nothing is open they read `POST /alexa/pausa` with `accion` `leer` and `aparato` equal to `context.System.device.deviceId`. That route uses the same authentication as `POST /alexa/accion`. The body does not add fields beyond `accion`, `aparato`, and, when saving, `pausa`.
+
+If a game or an activity wait is open and you say pause, the skill saves the state with `accion` `guardar` and closes the session. If it cannot save, it says «No pude guardar la pausa. Seguimos aquí. Di para para terminar.» and keeps the session open. Stop or cancel of an open game or activity closes that game or activity and deletes that device's pause. Resume of a saved game repeats the question, the clue, or «¿Seguimos?». Resume of a saved activity asks `accion` `estado`. If the activity is still open, it returns to the wait. If the state is not abierta, it deletes the pause and resumes the audio.
+
+Asking for a song, a story, a game, or an open activity deletes that device's pause. If opening the activity asks for the name, the pause stays until the activity is open. A failed delete does not block playback or the next step. Audio Player notices do not delete the pause. One device's pause is not read on another.
+
 ## Music station, Plan A
 
 The `grok-bot-robot` bridge runs on a virtual machine with no Bluetooth. The robot ESP32-S3 has only low-energy Bluetooth, not classic Bluetooth audio. Plan A uses this skill so the Echo Dot plays bridge audio over HTTPS. Alexa uses Audio Player for that playback. This path does not use Bluetooth.
@@ -215,6 +223,6 @@ An old phone at home receives bridge audio over the internet and passes it to th
 
 This repository does not include the robot bridge. Playback on the Echo works only if that service answers at `ROBOT_BRIDGE_URL` (`GET /alexa/canciones`) with an HTTPS URL on the same website.
 
-Groki controls, routines, and games work only if that same bridge handles `POST /alexa/accion`, `POST /alexa/juego`, and `POST /alexa/tesoro`.
+Groki controls, routines, games, and pause work only if that same bridge handles `POST /alexa/accion`, `POST /alexa/juego`, `POST /alexa/tesoro`, `POST /alexa/actividad`, and `POST /alexa/pausa`.
 
 The Groki package in this repository only includes the `es-ES` model.

@@ -1,11 +1,12 @@
 import type { AppConfig } from "./config.js";
-import { foldSpoken, GROKI_NAME_VARIANTS } from "./groki-comandos.js";
+import { foldSpoken, NAME_PATTERN } from "./groki-comandos.js";
 import {
   postGrokiJuego,
   postGrokiTesoro,
   SIMON_ORDENES,
   type SimonOrden,
 } from "./robot-groki.js";
+import { GROKI_BRIDGE_SPEECH, grokiBridgeFailureSpeech } from "./speech.js";
 
 export type GrokiJuegoId = "simon" | "trivia" | "tesoro";
 
@@ -22,10 +23,6 @@ export type GrokiJuegoTurnResult = {
   state: GrokiJuegoState | undefined;
   reprompt?: string;
 };
-
-const NAME_PATTERN = GROKI_NAME_VARIANTS.map((name) =>
-  name.replace(/\s+/g, "\\s+"),
-).join("|");
 
 const SIMON_SPOKEN: Record<SimonOrden, string> = {
   saltar: "salta",
@@ -80,8 +77,8 @@ export const GROKI_JUEGO_SPEECH = {
     "Concurso de trivia. Son cinco preguntas. Responde en voz alta. Di para para terminar.",
   tesoroHelp:
     "Búsqueda del tesoro. Trae lo que pide la pista y di listo. Son tres pistas. Di para para terminar.",
-  unavailable: "Groki no está conectado.",
-  failed: "No pude hablar con Groki.",
+  unavailable: GROKI_BRIDGE_SPEECH.robotUnavailable,
+  failed: GROKI_BRIDGE_SPEECH.bridgeFailed,
 } as const;
 
 export function parseGrokiGameStart(spoken: string): GrokiJuegoId | undefined {
@@ -198,14 +195,6 @@ export function triviaAnswerMatches(spoken: string, turno: number): boolean {
   );
 }
 
-function bridgeErrorSpeech(
-  reason: "unconfigured" | "unavailable" | "failed",
-): string {
-  return reason === "unavailable"
-    ? GROKI_JUEGO_SPEECH.unavailable
-    : GROKI_JUEGO_SPEECH.failed;
-}
-
 async function playSimonRound(
   config: AppConfig,
   state: GrokiJuegoState,
@@ -219,7 +208,7 @@ async function playSimonRound(
   );
   if (!posted.ok) {
     return {
-      speech: bridgeErrorSpeech(posted.reason),
+      speech: grokiBridgeFailureSpeech(posted.reason),
       endSession: false,
       state,
       reprompt: "¿Seguimos?",
@@ -303,7 +292,7 @@ async function turnTrivia(
   );
   if (!posted.ok) {
     return {
-      speech: bridgeErrorSpeech(posted.reason),
+      speech: grokiBridgeFailureSpeech(posted.reason),
       endSession: false,
       state,
       reprompt: triviaQuestion(state.turno).pregunta,
@@ -353,7 +342,7 @@ async function turnTesoro(
   );
   if (!posted.ok) {
     return {
-      speech: bridgeErrorSpeech(posted.reason),
+      speech: grokiBridgeFailureSpeech(posted.reason),
       endSession: false,
       state,
       reprompt: state.pista,

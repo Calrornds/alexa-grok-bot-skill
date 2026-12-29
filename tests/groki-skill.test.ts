@@ -1010,3 +1010,114 @@ describe("parseGrokiCommand", () => {
     });
   });
 });
+
+describe("CAL-1323 characterization", () => {
+  it.each([
+    "pon una canción de Groki",
+    "pon una canción de shakira",
+    "poner una cancion de el robot",
+  ])("%s is a jukebox request", (phrase) => {
+    expect(parseGrokiCommand(phrase)).toMatchObject({ kind: "jukebox" });
+  });
+
+  it.each([
+    "hora de dormir",
+    "groki a dormir",
+    "vamos groki a dormir",
+    "el robot a dormir ahora",
+  ])("%s is a sleep command", (phrase) => {
+    expect(parseGrokiCommand(phrase)).toMatchObject({
+      kind: "accion",
+      accion: "dormir",
+    });
+  });
+
+  it("AudioPlayer playback events on /alexa-groki return 200 with an empty Alexa body", async () => {
+    const types = [
+      "AudioPlayer.PlaybackStarted",
+      "AudioPlayer.PlaybackFinished",
+      "AudioPlayer.PlaybackStopped",
+      "AudioPlayer.PlaybackNearlyFinished",
+      "AudioPlayer.PlaybackFailed",
+    ];
+    for (const type of types) {
+      const res = await postPath(
+        "/alexa-groki",
+        grokiEnvelope({ type }),
+      );
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ version: "1.0", response: {} });
+    }
+  });
+
+  it("jukebox play closes the session with AudioPlayer.Play", async () => {
+    await withFetch(
+      async () => new Response(JSON.stringify({ url: AUDIO, token: "" }), { status: 200 }),
+      async () => {
+        const res = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({ intentName: "GrokiJukeboxIntent", query: "pon la música" }),
+        );
+        const json = (await res.json()) as {
+          response: {
+            shouldEndSession?: boolean;
+            directives?: Array<{ type: string; playBehavior?: string }>;
+          };
+        };
+        expect(json.response.shouldEndSession).toBe(true);
+        expect(json.response.directives?.[0]).toMatchObject({
+          type: "AudioPlayer.Play",
+          playBehavior: "REPLACE_ALL",
+        });
+      },
+    );
+  });
+
+  it("Pause, Stop, and Cancel with nothing open return AudioPlayer.Stop", async () => {
+    for (const name of ["AMAZON.PauseIntent", "AMAZON.StopIntent", "AMAZON.CancelIntent"]) {
+      const res = await postPath(
+        "/alexa-groki",
+        grokiEnvelope({ intentName: name }),
+      );
+      const json = (await res.json()) as {
+        response: { shouldEndSession?: boolean; directives?: Array<{ type: string }> };
+      };
+      expect(json.response.shouldEndSession).toBe(true);
+      expect(json.response.directives).toEqual([{ type: "AudioPlayer.Stop" }]);
+    }
+  });
+
+  it("action and face errors speak the same bridge phrases", async () => {
+    await withFetch(
+      async () =>
+        new Response(JSON.stringify({ ok: false, error: "robot_unavailable" }), {
+          status: 503,
+        }),
+      async () => {
+        const accion = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({ intentName: "GrokiSaludarIntent" }),
+        );
+        const cara = await postPath(
+          "/alexa-groki",
+          grokiEnvelope({ intentName: "GrokiCaraIntent", cara: "feliz" }),
+        );
+        expect(speechText(await accion.json())).toBe(GROKI_SPEECH.robotUnavailable);
+        expect(speechText(await cara.json())).toBe(GROKI_SPEECH.robotUnavailable);
+      },
+    );
+
+    await withFetch(async () => new Response("nope", { status: 500 }), async () => {
+      const accion = await postPath(
+        "/alexa-groki",
+        grokiEnvelope({ intentName: "GrokiSaludarIntent" }),
+      );
+      const cara = await postPath(
+        "/alexa-groki",
+        grokiEnvelope({ intentName: "GrokiCaraIntent", cara: "feliz" }),
+      );
+      expect(speechText(await accion.json())).toBe(GROKI_SPEECH.bridgeFailed);
+      expect(speechText(await cara.json())).toBe(GROKI_SPEECH.bridgeFailed);
+    });
+  });
+});

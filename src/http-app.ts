@@ -2,14 +2,14 @@ import type { AppConfig, BotTarget } from "./config.js";
 import { fetchBridgeAudio, isAllowedBridgeAudioUrl } from "./robot-audio.js";
 import { isSensitiveVoiceQuery, routeVoiceQuery } from "./routing.js";
 import {
+  AUDIO_PLAYER_EVENTS,
   SPEECH,
   ackForBot,
   emptySkillResponse,
-  playDirective,
-  skillResponse,
-  speak,
-  stopDirective,
-  type Response as AlexaResponse,
+  playSkillResponse,
+  speechSkillResponse,
+  stopSkillResponse,
+  type SkillEnvelope,
 } from "./speech.js";
 import { AlexaVerifyError, verifyAlexaRequest } from "./verify.js";
 import { announceVoiceMonkey } from "./voice-monkey.js";
@@ -58,30 +58,10 @@ type AlexaEnvelope = {
   };
 };
 
-type SkillEnvelope = {
-  version: string;
-  response: AlexaResponse;
-};
-
-const AUDIO_PLAYER_EVENTS = new Set([
-  "AudioPlayer.PlaybackStarted",
-  "AudioPlayer.PlaybackFinished",
-  "AudioPlayer.PlaybackStopped",
-  "AudioPlayer.PlaybackNearlyFinished",
-  "AudioPlayer.PlaybackFailed",
-]);
-
-function alexaSpeech(
-  text: string,
-  options: { endSession?: boolean; reprompt?: string } = {},
-): SkillEnvelope {
-  return skillResponse(speak(text, options));
-}
-
 function jsonResponse(status: number, body: unknown): Response {
   const text = JSON.stringify(body);
   if (typeof text !== "string") {
-    const fallback = JSON.stringify(alexaSpeech(SPEECH.ackWakeFailed));
+    const fallback = JSON.stringify(speechSkillResponse(SPEECH.ackWakeFailed));
     return new Response(fallback, {
       status: 200,
       headers: {
@@ -140,20 +120,6 @@ function slotValue(
   return raw.trim();
 }
 
-function playResponse(url: string, token: string, offset: number): SkillEnvelope {
-  return skillResponse({
-    shouldEndSession: true,
-    directives: [playDirective(url, token, offset)],
-  });
-}
-
-function stopResponse(): SkillEnvelope {
-  return skillResponse({
-    shouldEndSession: true,
-    directives: [stopDirective()],
-  });
-}
-
 function wakeLogData(data: unknown): unknown {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     return data ?? "";
@@ -184,7 +150,7 @@ async function wakeBot(
     (config.mockCos || !bot.url) && config.nodeEnv !== "production";
   if (config.nodeEnv === "production" && !bot.url) {
     console.error("[wake] webhook URL missing in production", { bot: bot.id });
-    return alexaSpeech(SPEECH.ackWakeFailed, { endSession: true });
+    return speechSkillResponse(SPEECH.ackWakeFailed, { endSession: true });
   }
 
   const result = await wakeCos(payload, {
@@ -206,7 +172,7 @@ async function wakeBot(
   });
 
   if (!result.ok) {
-    return alexaSpeech(SPEECH.ackWakeFailed, { endSession: true });
+    return speechSkillResponse(SPEECH.ackWakeFailed, { endSession: true });
   }
 
   const ack = ackForBot(bot.displayName);
@@ -214,7 +180,7 @@ async function wakeBot(
     const pending = announceVoiceMonkey(config.voiceMonkey, ack);
     waitUntil?.(pending);
   }
-  return alexaSpeech(ack, { endSession: true });
+  return speechSkillResponse(ack, { endSession: true });
 }
 
 async function playFromBridge(
@@ -229,9 +195,9 @@ async function playFromBridge(
   if (!fetched.ok) {
     const text =
       fetched.reason === "rejected" ? SPEECH.audioRejected : SPEECH.audioFailed;
-    return alexaSpeech(text, { endSession: true });
+    return speechSkillResponse(text, { endSession: true });
   }
-  return playResponse(fetched.audio.url, fetched.audio.url, 0);
+  return playSkillResponse(fetched.audio.url, fetched.audio.url, 0);
 }
 
 async function resumePlayback(
@@ -242,7 +208,7 @@ async function resumePlayback(
   const offset = envelope.context?.AudioPlayer?.offsetInMilliseconds ?? 0;
   const bridgeUrl = config.robotBridge?.url;
   if (token && bridgeUrl && isAllowedBridgeAudioUrl(token, bridgeUrl)) {
-    return playResponse(token, token, offset);
+    return playSkillResponse(token, token, offset);
   }
   const fetched = await fetchBridgeAudio(
     config.robotBridge,
@@ -250,9 +216,9 @@ async function resumePlayback(
     config.cosWebhookTimeoutMs,
   );
   if (fetched.ok) {
-    return playResponse(fetched.audio.url, fetched.audio.url, offset);
+    return playSkillResponse(fetched.audio.url, fetched.audio.url, offset);
   }
-  return alexaSpeech(SPEECH.resumeFailed, { endSession: true });
+  return speechSkillResponse(SPEECH.resumeFailed, { endSession: true });
 }
 
 async function handleAlexaEnvelope(
@@ -269,7 +235,7 @@ async function handleAlexaEnvelope(
   }
 
   if (type === "LaunchRequest") {
-    return alexaSpeech(SPEECH.welcome, {
+    return speechSkillResponse(SPEECH.welcome, {
       endSession: false,
       reprompt: SPEECH.help,
     });
@@ -283,7 +249,7 @@ async function handleAlexaEnvelope(
     if (intentName === "AskIntent" || intentName === "AMAZON.SearchQuery") {
       const rawQuery = slotValue(request?.intent?.slots, "query");
       if (!rawQuery) {
-        return alexaSpeech(SPEECH.ackEmptyQuery, {
+        return speechSkillResponse(SPEECH.ackEmptyQuery, {
           endSession: false,
           reprompt: SPEECH.ackEmptyQuery,
         });
@@ -291,7 +257,7 @@ async function handleAlexaEnvelope(
 
       const routed = routeVoiceQuery(rawQuery, config.bots);
       if (!routed.query) {
-        return alexaSpeech(SPEECH.ackEmptyQuery, {
+        return speechSkillResponse(SPEECH.ackEmptyQuery, {
           endSession: false,
           reprompt: SPEECH.ackEmptyQuery,
         });
@@ -317,7 +283,7 @@ async function handleAlexaEnvelope(
       intentName === "AMAZON.StopIntent" ||
       intentName === "AMAZON.CancelIntent"
     ) {
-      return stopResponse();
+      return stopSkillResponse();
     }
 
     if (intentName === "AMAZON.ResumeIntent") {
@@ -325,33 +291,33 @@ async function handleAlexaEnvelope(
     }
 
     if (intentName === "AMAZON.HelpIntent") {
-      return alexaSpeech(SPEECH.help, {
+      return speechSkillResponse(SPEECH.help, {
         endSession: false,
         reprompt: SPEECH.help,
       });
     }
 
     if (intentName === "AMAZON.FallbackIntent") {
-      return alexaSpeech(SPEECH.fallback, {
+      return speechSkillResponse(SPEECH.fallback, {
         endSession: false,
         reprompt: SPEECH.help,
       });
     }
 
     if (intentName === "AMAZON.NavigateHomeIntent") {
-      return alexaSpeech(SPEECH.welcome, {
+      return speechSkillResponse(SPEECH.welcome, {
         endSession: false,
         reprompt: SPEECH.help,
       });
     }
 
-    return alexaSpeech(SPEECH.fallback, {
+    return speechSkillResponse(SPEECH.fallback, {
       endSession: false,
       reprompt: SPEECH.help,
     });
   }
 
-  return alexaSpeech(SPEECH.fallback, {
+  return speechSkillResponse(SPEECH.fallback, {
     endSession: false,
     reprompt: SPEECH.help,
   });
@@ -435,7 +401,7 @@ export async function handleHttpRequest(
         return jsonResponse(400, { error: "invalid_alexa_signature" });
       }
       console.error("[alexa] handler error", err);
-      return jsonResponse(200, alexaSpeech(SPEECH.ackWakeFailed));
+      return jsonResponse(200, speechSkillResponse(SPEECH.ackWakeFailed));
     }
   }
 
@@ -488,7 +454,7 @@ export async function handleHttpRequest(
         return jsonResponse(400, { error: "invalid_alexa_signature" });
       }
       console.error("[alexa-groki] handler error", err);
-      return jsonResponse(200, alexaSpeech(GROKI_SPEECH.bridgeFailed));
+      return jsonResponse(200, speechSkillResponse(GROKI_SPEECH.bridgeFailed));
     }
   }
 

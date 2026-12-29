@@ -126,16 +126,65 @@ export function stopDirective(): AudioPlayerStopDirective {
   return { type: "AudioPlayer.Stop" };
 }
 
-export function skillResponse(response: Response): {
+export const AUDIO_PLAYER_EVENTS = new Set([
+  "AudioPlayer.PlaybackStarted",
+  "AudioPlayer.PlaybackFinished",
+  "AudioPlayer.PlaybackStopped",
+  "AudioPlayer.PlaybackNearlyFinished",
+  "AudioPlayer.PlaybackFailed",
+]);
+
+export const GROKI_BRIDGE_SPEECH = {
+  robotUnavailable: "Groki no está conectado.",
+  bridgeFailed: "No pude hablar con Groki.",
+} as const;
+
+export function grokiBridgeFailureSpeech(
+  reason: "unconfigured" | "unavailable" | "failed",
+): string {
+  return reason === "unavailable"
+    ? GROKI_BRIDGE_SPEECH.robotUnavailable
+    : GROKI_BRIDGE_SPEECH.bridgeFailed;
+}
+
+export type SkillEnvelope = {
   version: string;
+  sessionAttributes?: Record<string, unknown>;
   response: Response;
-} {
+};
+
+export function skillResponse(response: Response): SkillEnvelope {
   return {
     version: "1.0",
     response,
   };
 }
 
-export function emptySkillResponse(): { version: string; response: Response } {
+export function speechSkillResponse(
+  text: string,
+  options: { endSession?: boolean; reprompt?: string } = {},
+): SkillEnvelope {
+  return skillResponse(speak(text, options));
+}
+
+export function playSkillResponse(
+  url: string,
+  token: string,
+  offset: number,
+): SkillEnvelope {
+  return skillResponse({
+    shouldEndSession: true,
+    directives: [playDirective(url, token, offset)],
+  });
+}
+
+export function stopSkillResponse(): SkillEnvelope {
+  return skillResponse({
+    shouldEndSession: true,
+    directives: [stopDirective()],
+  });
+}
+
+export function emptySkillResponse(): SkillEnvelope {
   return { version: "1.0", response: {} };
 }

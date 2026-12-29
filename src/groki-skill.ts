@@ -38,14 +38,17 @@ import {
   isAllowedBridgeAudioUrl,
 } from "./robot-audio.js";
 import {
+  AUDIO_PLAYER_EVENTS,
+  GROKI_BRIDGE_SPEECH,
   SPEECH,
   emptySkillResponse,
-  playDirective,
+  grokiBridgeFailureSpeech,
+  playSkillResponse,
   skillResponse,
-  speak,
   speakSsml,
-  stopDirective,
-  type Response as AlexaResponse,
+  speechSkillResponse,
+  stopSkillResponse,
+  type SkillEnvelope,
 } from "./speech.js";
 
 export type GrokiAlexaSlot = {
@@ -76,27 +79,13 @@ export type GrokiAlexaEnvelope = {
   };
 };
 
-type SkillEnvelope = {
-  version: string;
-  sessionAttributes?: Record<string, unknown>;
-  response: AlexaResponse;
-};
-
-const AUDIO_PLAYER_EVENTS = new Set([
-  "AudioPlayer.PlaybackStarted",
-  "AudioPlayer.PlaybackFinished",
-  "AudioPlayer.PlaybackStopped",
-  "AudioPlayer.PlaybackNearlyFinished",
-  "AudioPlayer.PlaybackFailed",
-]);
-
 export const GROKI_SPEECH = {
   welcome: "Groki aquí. ¿Qué necesitas?",
   help: "Pide una canción o un cuento, un control de Groki, hora de dormir, buenos días, modo misión, o un juego: Simón dice, trivia o búsqueda del tesoro.",
   unrecognized:
     "No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego.",
-  robotUnavailable: "Groki no está conectado.",
-  bridgeFailed: "No pude hablar con Groki.",
+  robotUnavailable: GROKI_BRIDGE_SPEECH.robotUnavailable,
+  bridgeFailed: GROKI_BRIDGE_SPEECH.bridgeFailed,
   askFace: "¿Qué cara quieres que ponga Groki?",
   sleepInner:
     '<amazon:effect name="whispered">Hora de dormir. Groki ya se va a descansar.</amazon:effect>',
@@ -128,15 +117,8 @@ type GrokiCuentoSesion = {
   pregunta: string;
 };
 
-function grokiSpeech(
-  text: string,
-  options: { endSession?: boolean; reprompt?: string } = {},
-): SkillEnvelope {
-  return skillResponse(speak(text, options));
-}
-
 function juegoEnvelope(result: GrokiJuegoTurnResult): SkillEnvelope {
-  const envelope = grokiSpeech(result.speech, {
+  const envelope = speechSkillResponse(result.speech, {
     endSession: result.endSession,
     reprompt: result.reprompt,
   });
@@ -213,19 +195,19 @@ function commandFromIntent(
 function ackForAccion(accion: GrokiAccion): SkillEnvelope {
   switch (accion) {
     case "saludar":
-      return grokiSpeech("¡Listo, Groki te saluda!", { endSession: true });
+      return speechSkillResponse("¡Listo, Groki te saluda!", { endSession: true });
     case "bailar":
-      return grokiSpeech("¡Listo, Groki ya está bailando!", { endSession: true });
+      return speechSkillResponse("¡Listo, Groki ya está bailando!", { endSession: true });
     case "sentarse":
-      return grokiSpeech("¡Listo, Groki se sentó!", { endSession: true });
+      return speechSkillResponse("¡Listo, Groki se sentó!", { endSession: true });
     case "foto":
-      return grokiSpeech("¡Listo, Groki sacó la foto!", { endSession: true });
+      return speechSkillResponse("¡Listo, Groki sacó la foto!", { endSession: true });
     case "dormir":
       return skillResponse(
         speakSsml(GROKI_SPEECH.sleepInner, { endSession: true }),
       );
     case "despertar":
-      return grokiSpeech(GROKI_SPEECH.despertar, { endSession: true });
+      return speechSkillResponse(GROKI_SPEECH.despertar, { endSession: true });
     case "mision":
       return skillResponse(
         speakSsml(GROKI_SPEECH.missionInner, { endSession: true }),
@@ -235,13 +217,6 @@ function ackForAccion(accion: GrokiAccion): SkillEnvelope {
       return exhaustive;
     }
   }
-}
-
-function playResponse(url: string, token: string, offset: number): SkillEnvelope {
-  return skillResponse({
-    shouldEndSession: true,
-    directives: [playDirective(url, token, offset)],
-  });
 }
 
 async function playGrokiAudio(
@@ -258,9 +233,9 @@ async function playGrokiAudio(
   if (!fetched.ok) {
     const text =
       fetched.reason === "rejected" ? SPEECH.audioRejected : SPEECH.audioFailed;
-    return grokiSpeech(text, { endSession: true });
+    return speechSkillResponse(text, { endSession: true });
   }
-  return playResponse(fetched.audio.url, fetched.audio.url, 0);
+  return playSkillResponse(fetched.audio.url, fetched.audio.url, 0);
 }
 
 async function resumeGrokiPlayback(
@@ -271,7 +246,7 @@ async function resumeGrokiPlayback(
   const offset = envelope.context?.AudioPlayer?.offsetInMilliseconds ?? 0;
   const bridgeUrl = config.robotBridge?.url;
   if (token && bridgeUrl && isAllowedBridgeAudioUrl(token, bridgeUrl)) {
-    return playResponse(token, token, offset);
+    return playSkillResponse(token, token, offset);
   }
   const fetched = await fetchBridgeAudio(
     config.robotBridge,
@@ -279,9 +254,9 @@ async function resumeGrokiPlayback(
     Math.min(config.cosWebhookTimeoutMs, 7000),
   );
   if (fetched.ok) {
-    return playResponse(fetched.audio.url, fetched.audio.url, offset);
+    return playSkillResponse(fetched.audio.url, fetched.audio.url, offset);
   }
-  return grokiSpeech(SPEECH.resumeFailed, { endSession: true });
+  return speechSkillResponse(SPEECH.resumeFailed, { endSession: true });
 }
 
 async function runAccion(
@@ -294,10 +269,7 @@ async function runAccion(
     config.cosWebhookTimeoutMs,
   );
   if (result.ok) return ackForAccion(accion);
-  if (result.reason === "unavailable") {
-    return grokiSpeech(GROKI_SPEECH.robotUnavailable, { endSession: true });
-  }
-  return grokiSpeech(GROKI_SPEECH.bridgeFailed, { endSession: true });
+  return speechSkillResponse(grokiBridgeFailureSpeech(result.reason), { endSession: true });
 }
 
 function namedSlot(
@@ -333,7 +305,7 @@ function keepActividad(
   espera: GrokiActividadEspera,
 ): SkillEnvelope {
   const prompt = actividadAsk(espera);
-  const envelope = grokiSpeech(speech, { endSession: false, reprompt: prompt });
+  const envelope = speechSkillResponse(speech, { endSession: false, reprompt: prompt });
   envelope.sessionAttributes = { grokiActividadEspera: espera };
   return envelope;
 }
@@ -348,7 +320,7 @@ function speakActividad(result: GrokiActividadResult): SkillEnvelope {
             "respuesta",
           );
         }
-        return grokiSpeech(result.decir, { endSession: true });
+        return speechSkillResponse(result.decir, { endSession: true });
       case "perfil_desconocido":
         return keepActividad(
           `${result.decir} ${GROKI_SPEECH.askNombre}`,
@@ -357,7 +329,7 @@ function speakActividad(result: GrokiActividadResult): SkillEnvelope {
       case "sin_actividad":
       case "terminada":
       case "bloqueada":
-        return grokiSpeech(result.decir, { endSession: true });
+        return speechSkillResponse(result.decir, { endSession: true });
       default: {
         const exhaustive: never = result;
         return exhaustive;
@@ -366,12 +338,12 @@ function speakActividad(result: GrokiActividadResult): SkillEnvelope {
   }
   switch (result.reason) {
     case "unavailable":
-      return grokiSpeech(GROKI_SPEECH.robotUnavailable, { endSession: true });
+      return speechSkillResponse(GROKI_SPEECH.robotUnavailable, { endSession: true });
     case "rate_limited":
-      return grokiSpeech(GROKI_SPEECH.pedidoRateLimited, { endSession: true });
+      return speechSkillResponse(GROKI_SPEECH.pedidoRateLimited, { endSession: true });
     case "unconfigured":
     case "failed":
-      return grokiSpeech(GROKI_SPEECH.bridgeFailed, { endSession: true });
+      return speechSkillResponse(GROKI_SPEECH.bridgeFailed, { endSession: true });
     default: {
       const exhaustive: never = result.reason;
       return exhaustive;
@@ -396,7 +368,7 @@ function repeatActividadField(
   repeat: string,
 ): SkillEnvelope {
   if (espera) return keepActividad(repeat, espera);
-  return grokiSpeech(repeat, { endSession: false, reprompt: repeat });
+  return speechSkillResponse(repeat, { endSession: false, reprompt: repeat });
 }
 
 async function runPedidoLibre(
@@ -418,10 +390,10 @@ async function runPedidoLibre(
         return exhaustive;
       }
     }
-    return grokiSpeech(repeat, { endSession: false, reprompt: repeat });
+    return speechSkillResponse(repeat, { endSession: false, reprompt: repeat });
   }
   if (texto.length > GROKI_PEDIDO_TEXTO_MAX) {
-    return grokiSpeech(GROKI_SPEECH.pedidoTooLong, { endSession: true });
+    return speechSkillResponse(GROKI_SPEECH.pedidoTooLong, { endSession: true });
   }
   const result = await postGrokiPedido(
     config.robotBridge,
@@ -431,9 +403,9 @@ async function runPedidoLibre(
   if (result.ok) {
     switch (result.estado) {
       case "aceptado":
-        return grokiSpeech(GROKI_SPEECH.pedidoAccepted, { endSession: true });
+        return speechSkillResponse(GROKI_SPEECH.pedidoAccepted, { endSession: true });
       case "bloqueado":
-        return grokiSpeech(GROKI_SPEECH.pedidoBlocked, { endSession: true });
+        return speechSkillResponse(GROKI_SPEECH.pedidoBlocked, { endSession: true });
       default: {
         const exhaustive: never = result.estado;
         return exhaustive;
@@ -442,12 +414,12 @@ async function runPedidoLibre(
   }
   switch (result.reason) {
     case "unavailable":
-      return grokiSpeech(GROKI_SPEECH.robotUnavailable, { endSession: true });
+      return speechSkillResponse(GROKI_SPEECH.robotUnavailable, { endSession: true });
     case "rate_limited":
-      return grokiSpeech(GROKI_SPEECH.pedidoRateLimited, { endSession: true });
+      return speechSkillResponse(GROKI_SPEECH.pedidoRateLimited, { endSession: true });
     case "unconfigured":
     case "failed":
-      return grokiSpeech(GROKI_SPEECH.bridgeFailed, { endSession: true });
+      return speechSkillResponse(GROKI_SPEECH.bridgeFailed, { endSession: true });
     default: {
       const exhaustive: never = result.reason;
       return exhaustive;
@@ -465,12 +437,9 @@ async function runCara(
     config.cosWebhookTimeoutMs,
   );
   if (result.ok) {
-    return grokiSpeech("¡Listo, Groki puso esa cara!", { endSession: true });
+    return speechSkillResponse("¡Listo, Groki puso esa cara!", { endSession: true });
   }
-  if (result.reason === "unavailable") {
-    return grokiSpeech(GROKI_SPEECH.robotUnavailable, { endSession: true });
-  }
-  return grokiSpeech(GROKI_SPEECH.bridgeFailed, { endSession: true });
+  return speechSkillResponse(grokiBridgeFailureSpeech(result.reason), { endSession: true });
 }
 
 async function dispatchCommand(
@@ -487,12 +456,12 @@ async function dispatchCommand(
     case "cara":
       return runCara(config, command.emocion);
     case "cara-desconocida":
-      return grokiSpeech(GROKI_SPEECH.askFace, {
+      return speechSkillResponse(GROKI_SPEECH.askFace, {
         endSession: false,
         reprompt: GROKI_SPEECH.askFace,
       });
     case "unrecognized":
-      return grokiSpeech(GROKI_SPEECH.unrecognized, {
+      return speechSkillResponse(GROKI_SPEECH.unrecognized, {
         endSession: false,
         reprompt: GROKI_SPEECH.help,
       });
@@ -518,13 +487,13 @@ function readGrokiCuentoSesion(
 
 function speakCuento(result: GrokiCuentoResult): SkillEnvelope {
   if (!result.ok) {
-    return grokiSpeech(GROKI_SPEECH.cuentoFailed, { endSession: true });
+    return speechSkillResponse(GROKI_SPEECH.cuentoFailed, { endSession: true });
   }
   if (result.fin || !result.escuchar) {
-    return grokiSpeech(result.texto, { endSession: true });
+    return speechSkillResponse(result.texto, { endSession: true });
   }
   const pregunta = preguntaFromTexto(result.texto);
-  const envelope = grokiSpeech(result.texto, {
+  const envelope = speechSkillResponse(result.texto, {
     endSession: false,
     reprompt: pregunta,
   });
@@ -564,7 +533,7 @@ function keepCuento(
   sesion: GrokiCuentoSesion,
   speech: string,
 ): SkillEnvelope {
-  const envelope = grokiSpeech(speech, {
+  const envelope = speechSkillResponse(speech, {
     endSession: false,
     reprompt: sesion.pregunta,
   });
@@ -643,7 +612,7 @@ async function dispatchGrokiAlexaEnvelope(
   }
 
   if (type === "LaunchRequest") {
-    return grokiSpeech(GROKI_SPEECH.welcome, {
+    return speechSkillResponse(GROKI_SPEECH.welcome, {
       endSession: false,
       reprompt: GROKI_SPEECH.help,
     });
@@ -689,10 +658,7 @@ async function dispatchGrokiAlexaEnvelope(
       intentName === "AMAZON.StopIntent" ||
       intentName === "AMAZON.CancelIntent"
     ) {
-      return skillResponse({
-        shouldEndSession: true,
-        directives: [stopDirective()],
-      });
+      return stopSkillResponse();
     }
 
     if (intentName === "AMAZON.ResumeIntent") {
@@ -704,14 +670,14 @@ async function dispatchGrokiAlexaEnvelope(
     if (intentName === "AMAZON.HelpIntent") {
       if (gameState) {
         const help = helpForGame(gameState.juego);
-        const kept = grokiSpeech(help, { endSession: false, reprompt: help });
+        const kept = speechSkillResponse(help, { endSession: false, reprompt: help });
         kept.sessionAttributes = grokiJuegoAttributes(gameState);
         return kept;
       }
       if (actividadEspera) {
         return keepActividad(actividadAsk(actividadEspera), actividadEspera);
       }
-      return grokiSpeech(GROKI_SPEECH.help, {
+      return speechSkillResponse(GROKI_SPEECH.help, {
         endSession: false,
         reprompt: GROKI_SPEECH.help,
       });
@@ -725,7 +691,7 @@ async function dispatchGrokiAlexaEnvelope(
       intentName === "AMAZON.FallbackIntent" ||
       intentName === "AMAZON.NavigateHomeIntent"
     ) {
-      return grokiSpeech(
+      return speechSkillResponse(
         intentName === "AMAZON.NavigateHomeIntent"
           ? GROKI_SPEECH.welcome
           : GROKI_SPEECH.unrecognized,
@@ -755,7 +721,7 @@ async function dispatchGrokiAlexaEnvelope(
       const spoken = namedSlot(request?.intent?.slots, "respuesta");
       if (!spoken) {
         const help = helpForGame(gameState.juego);
-        const kept = grokiSpeech(help, { endSession: false, reprompt: help });
+        const kept = speechSkillResponse(help, { endSession: false, reprompt: help });
         kept.sessionAttributes = grokiJuegoAttributes(gameState);
         return kept;
       }
@@ -777,7 +743,7 @@ async function dispatchGrokiAlexaEnvelope(
         return juegoEnvelope(await playGrokiGameTurn(config, gameState, spoken));
       }
       const help = helpForGame(gameState.juego);
-      const kept = grokiSpeech(help, { endSession: false, reprompt: help });
+      const kept = speechSkillResponse(help, { endSession: false, reprompt: help });
       kept.sessionAttributes = grokiJuegoAttributes(gameState);
       return kept;
     }
@@ -803,7 +769,7 @@ async function dispatchGrokiAlexaEnvelope(
         if (actividadEspera === "nombre") {
           return keepActividad(GROKI_SPEECH.askNombre, "nombre");
         }
-        return grokiSpeech(GROKI_SPEECH.needOpenActividad, {
+        return speechSkillResponse(GROKI_SPEECH.needOpenActividad, {
           endSession: false,
           reprompt: GROKI_SPEECH.needOpenActividad,
         });
@@ -840,7 +806,7 @@ async function dispatchGrokiAlexaEnvelope(
 
     const spoken = spokenFromRequest(envelope);
     if (!spoken && intentName === "GrokiCaptureIntent") {
-      return grokiSpeech(GROKI_SPEECH.help, {
+      return speechSkillResponse(GROKI_SPEECH.help, {
         endSession: false,
         reprompt: GROKI_SPEECH.help,
       });
@@ -862,7 +828,7 @@ async function dispatchGrokiAlexaEnvelope(
     return dispatchCommand(config, commandFromIntent(intentName, spoken));
   }
 
-  return grokiSpeech(GROKI_SPEECH.unrecognized, {
+  return speechSkillResponse(GROKI_SPEECH.unrecognized, {
     endSession: false,
     reprompt: GROKI_SPEECH.help,
   });

@@ -122,7 +122,7 @@ Con la skill abierta:
 5. Alexa lee lo que entrega el puente, deja el micrófono abierto y espera tu respuesta o el silencio. Después sigue el cuento.
 6. Para que también pueda leer un cuento ya contado, añade «otra vez», «de nuevo», «repetir» o «repite» al pedirlo. Por ejemplo: «pon un cuento de Nemo otra vez». Si ya leyeron todos, Alexa pregunta «Ya les leí los cuentos que tenía. ¿Quieren que repita uno?»
 7. Si pides ayuda durante el cuento, Alexa repite la pregunta. Si dices pausa, para o cancela, Alexa corta el cuento con «Dejamos el cuento aquí. Otro día les cuento.» Después ya no se puede reanudar. Mientras el cuento espera tu respuesta, reanudar lo sigue.
-8. Si dices «conversemos» u otra frase de conversación durante el cuento, Alexa pausa el cuento y empieza la conversación. El detalle está en [Conversación con Groki](#conversación-con-groki).
+8. Si dices «conversemos» u otra frase de conversación durante el cuento, Alexa corta el cuento y empieza la conversación. Ese cuento ya no se puede seguir. El detalle está en [Conversación con Groki](#conversación-con-groki).
 
 Pausa, para, cancela o reanuda el audio con los controles normales de Alexa. Reanudar no pide baile. Si hay una conversación abierta, un cuento escrito, un juego o una actividad en curso, esos controles actúan sobre eso.
 
@@ -145,7 +145,7 @@ Con la skill abierta:
 
 Las caras que reconoce, dichas en español: neutral, feliz o contento, triste, enojado, sorprendido, pensando, guiño, cool, riendo, amor o cariñoso, llorando, confundido, vergüenza o avergonzado, sueño o dormido, seguro, rico, beso, relajado, susto o asustado, tonto o gracioso.
 
-Durante una conversación, esas frases de control entran como turno. El detalle está en [Conversación con Groki](#conversación-con-groki).
+Durante una conversación, un control, dormir, despertar o misión no se hace. Oyes «Eso no lo puedo hacer desde Alexa.» El detalle está en [Conversación con Groki](#conversación-con-groki).
 
 «Buenos días» a secas, en esta skill, despierta a Groki. En la skill de bots, «buenos días» sigue yendo a Chief.
 
@@ -162,7 +162,7 @@ Un aviso es algo que Groki dice tal cual, en voz alta. Un pedido es algo que Gro
 
 Si el aviso o el pedido llega vacío, oyes «Repite el aviso.» o «Repite el pedido.» Si el texto es muy largo, oyes «Eso es muy largo para mandarlo a Groki.» Si llegan muchos seguidos, oyes «Groki recibió muchos pedidos seguidos. Prueba en un momento.»
 
-Puedes mandar un aviso o un pedido durante un juego o una actividad. Una vez enviado, Alexa cierra la skill y ese juego o esa actividad ya no sigue en el Echo. Durante un cuento escrito, el aviso o el pedido cuenta como tu respuesta al cuento. Durante una conversación, el aviso o el pedido entra como turno: oyes la respuesta en el Echo. El pedido manda el texto del pedido. El aviso manda la frase «dile a groki que diga», sin el texto del aviso.
+Puedes mandar un aviso o un pedido durante un juego o una actividad. Una vez enviado, Alexa cierra la skill y ese juego o esa actividad ya no sigue en el Echo. Durante un cuento escrito, el aviso o el pedido cuenta como tu respuesta al cuento. Durante una conversación, un pedido entra como turno y oyes la respuesta en el Echo. Un aviso no se dice: oyes «Eso no lo puedo hacer desde Alexa.» Para un aviso, cierra la conversación y pídelo fuera.
 
 Deberías oír «Listo, se lo paso a Groki.» después de un aviso o un pedido aceptado.
 
@@ -262,30 +262,30 @@ Con la skill abierta:
 3. Di tu frase. Alexa lee lo que responde Groki. Si la conversación sigue, espera el siguiente turno.
 4. Si Groki pide una confirmación, di «sí» o «no». Si no dices nada, Alexa pregunta «¿Sí o no?»
 5. Si no dices nada en un turno normal, Alexa pregunta otra vez «¿Qué hago?»
-6. Para cerrar, di pausa, para o cancela. Alexa cierra la skill. La conversación también se cierra cuando Groki da por terminado el turno.
+6. Para cerrar, di pausa, para o cancela. Alexa cierra la skill. También puedes decir solo «gracias», «listo», «chau», «adiós» o «salir». Oyes «Hasta luego.» y Alexa cierra. Si Groki espera un sí o un no, esas despedidas no cierran: di «sí» o «no». Si pasan unos 90 segundos sin hablar, la conversación se olvida y la siguiente frase empieza otra.
 
-Si había un cuento escrito, un juego o una actividad abiertos, Alexa primero pausa lo abierto y después empieza la conversación. En un juego o una actividad, esa pausa se guarda. En un cuento, Alexa pide pausar el cuento. Si la pausa sale bien, oyes «¿Qué hago?»
+Si había un cuento escrito, un juego o una actividad abiertos, Alexa primero pausa lo abierto y después empieza la conversación. En un juego o una actividad, esa pausa se guarda y puedes reanudarla después. Un cuento queda cortado, como al decir pausa. Si la pausa sale bien, oyes «¿Qué hago?»
 
 Si no se puede guardar la pausa, oyes «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» El cuento, el juego o la actividad siguen abiertos.
 
-Si Alexa no puede abrir la conversación, oyes «No pude abrir la conversación.» Si había un cuento, un juego o una actividad, eso sigue abierto.
+Si Alexa no sabe de qué Echo viene el pedido, oyes «No pude abrir la conversación.» Si había un cuento, un juego o una actividad, eso sigue abierto.
 
 Durante la conversación:
 
 - Un «sí» o un «no» cuentan como tu respuesta a Groki.
 - Reanudar manda «sigue» a Groki.
 - Pedir ayuda, o decir algo que no se entiende, hace que Alexa pregunte otra vez «¿Qué hago?»
-- Un control entra como turno. Por ejemplo, saludar manda «saluda». Pedir una cara manda «pon cara».
-- Un aviso o un pedido entran como turno. El pedido manda el texto del pedido. El aviso manda «dile a groki que diga». Oyes la respuesta en el Echo.
+- Un control, dormir, despertar o misión no se hace dentro de la conversación. Oyes «Eso no lo puedo hacer desde Alexa.»
+- Un pedido entra como turno y oyes la respuesta en el Echo. Un aviso no se dice: oyes «Eso no lo puedo hacer desde Alexa.» Para un aviso, cierra la conversación y pídelo fuera.
 - Si pides una canción, un cuento, un juego o abrir la actividad, sales de la conversación y empieza eso.
 
 Si tu frase pasa de 240 caracteres, oyes «Eso es muy largo. Dilo más corto.» y el micrófono sigue abierto. Si el puente no responde, oyes «El puente no me respondió. Di sigue para ver si ya está.»
 
-Fuera de la conversación, «sí» y «no» siguen el cuento, el juego o la actividad.
+Fuera de la conversación, «sí» y «no» siguen el cuento, el juego o la actividad. Si no hay nada abierto, oyes «No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego.»
 
 Deberías oír «¿Qué hago?» al abrir la conversación, y la respuesta de Groki en cada turno.
 
-Pendiente: este repositorio no incluye el puente. La conversación solo funciona si ese servicio atiende los turnos. Lo que dice Groki lo entrega el puente. Este repositorio no muestra cómo reanudar en el Echo un cuento que se pausó para conversar. Un juego o una actividad pausados al conversar se pueden reanudar después, como cualquier otra pausa guardada.
+Pendiente: este repositorio no incluye el puente. La conversación solo funciona si ese servicio atiende los turnos. Lo que dice Groki lo entrega el puente. Un juego o una actividad pausados al conversar se pueden reanudar después, como cualquier otra pausa guardada.
 
 ### Pausa y reanudación
 
@@ -294,7 +294,7 @@ Pendiente: este repositorio no incluye el puente. La conversación solo funciona
 3. Abre la skill otra vez y di reanudar. En un juego, Alexa repite la pregunta, la pista o «¿Seguimos?» En una actividad, vuelve a la espera si sigue abierta.
 4. Si en vez de seguir quieres terminarlo, abre la skill y di para o cancela. En un juego oyes el puntaje.
 
-Durante un cuento escrito, si dices pausa, para o cancela, Alexa corta el cuento. Después ya no se puede reanudar. Mientras el cuento espera tu respuesta, reanudar lo sigue.
+Durante un cuento escrito, si dices pausa, para o cancela, Alexa corta el cuento. Después ya no se puede reanudar. Si dices «conversemos», Alexa también corta el cuento y empieza la conversación. Mientras el cuento espera tu respuesta, reanudar lo sigue.
 
 Durante una conversación, pausa, para y cancela cierran la conversación. No guardan la conversación. Reanudar, con la conversación abierta, manda «sigue» a Groki.
 

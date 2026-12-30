@@ -133,7 +133,7 @@ Control, dormir, despertar y misión usan `POST /alexa/accion` en el mismo sitio
 
 «Buenos días» a secas en esta skill despierta a Groki.
 
-Durante una conversación, esas frases de control entran como turno. El detalle está en [Conversación de Groki](#conversación-de-groki).
+Durante una conversación, un control, dormir, despertar o misión no se hace. Oyes «Eso no lo puedo hacer desde Alexa.» El detalle está en [Conversación de Groki](#conversación-de-groki).
 
 Si Groki no está conectado, oyes «Groki no está conectado.» Si el puente no está configurado o falla, oyes «No pude hablar con Groki.»
 
@@ -153,7 +153,7 @@ Para que también pueda leer un cuento ya contado, añade «otra vez», «de nue
 
 Si pides ayuda durante el cuento, Alexa repite la pregunta de pausa. Si dices pausa, para o cancela, Alexa corta el cuento con «Dejamos el cuento aquí. Otro día les cuento.» Después ya no se puede reanudar. Mientras el cuento espera tu respuesta, reanudar lo sigue.
 
-Si dices «conversemos» u otra frase de conversación durante el cuento, la skill pide pausar el cuento y después abre la conversación. El detalle está en [Conversación de Groki](#conversación-de-groki).
+Si dices «conversemos» u otra frase de conversación durante el cuento, la skill pide pausar el cuento y después abre la conversación. Ese cuento ya no se puede seguir. Alexa no lee la despedida del cuento: dice «¿Qué hago?» El detalle está en [Conversación de Groki](#conversación-de-groki).
 
 Si no se puede leer el cuento, oyes «No pude leer el cuento.»
 
@@ -176,7 +176,7 @@ La skill envía el texto a `POST /alexa/pedido`. Si el puente lo acepta, oyes «
 
 Si el aviso o el pedido llega vacío, oyes «Repite el aviso.» o «Repite el pedido.» y el micrófono sigue abierto. Si el texto pasa de 240 caracteres, oyes «Eso es muy largo para mandarlo a Groki.» Si llegan muchos seguidos, oyes «Groki recibió muchos pedidos seguidos. Prueba en un momento.»
 
-Puedes mandar un aviso o un pedido durante un juego o una actividad. Una vez enviado, Alexa cierra la skill y ese juego o esa actividad ya no sigue en el Echo. Durante un cuento escrito, el aviso o el pedido cuenta como tu respuesta al cuento. Durante una conversación, el aviso o el pedido entra como turno en `POST /alexa/turno`. El pedido manda el texto del pedido. El aviso manda «dile a groki que diga», sin el texto del aviso. Oyes la respuesta en el Echo.
+Puedes mandar un aviso o un pedido durante un juego o una actividad. Una vez enviado, Alexa cierra la skill y ese juego o esa actividad ya no sigue en el Echo. Durante un cuento escrito, el aviso o el pedido cuenta como tu respuesta al cuento. Durante una conversación, un pedido entra como turno en `POST /alexa/turno` y oyes la respuesta en el Echo. Un aviso manda «dile a groki que diga» y el puente responde «Eso no lo puedo hacer desde Alexa.» Para un aviso, cierra la conversación y pídelo fuera.
 
 Deberías oír «Listo, se lo paso a Groki.»
 
@@ -241,21 +241,21 @@ Objetivo: hablar con Groki en varios turnos desde el Echo, con la sesión abiert
 
 Con la skill abierta, di «conversemos», «hablemos», «conversemos con Groki», «hablemos con Groki», «quiero conversar con Groki» o «quiero hablar con Groki». Alexa dice «¿Qué hago?» y deja el micrófono abierto. Al abrir, la skill crea el identificador de la conversación y no llama al puente.
 
-Si había un cuento escrito, un juego o una espera de actividad, la skill primero pausa lo abierto. En un cuento, pide `POST /alexa/cuento` con `accion` `pausar`. En un juego o una actividad, guarda la pausa con `POST /alexa/pausa`. Si la pausa sale bien, la sesión queda solo en la conversación y oyes «¿Qué hago?» Si no se puede guardar, oyes «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» y lo abierto sigue. Si falta el aparato, oyes «No pude abrir la conversación.» Si había un cuento, un juego o una actividad, eso sigue abierto.
+Si había un cuento escrito, un juego o una espera de actividad, la skill primero pausa lo abierto. En un cuento, pide `POST /alexa/cuento` con `accion` `pausar`. El puente cierra esa sesión del cuento, así que después ya no se puede seguir. Alexa no lee «Dejamos el cuento aquí. Otro día les cuento.»: dice «¿Qué hago?» En un juego o una actividad, guarda la pausa con `POST /alexa/pausa` y puedes reanudarla después. Si la pausa sale bien, la sesión queda solo en la conversación y oyes «¿Qué hago?» Si no se puede guardar, oyes «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» y lo abierto sigue. Si falta el aparato, oyes «No pude abrir la conversación.» Si había un cuento, un juego o una actividad, eso sigue abierto.
 
-En cada turno siguiente, la skill manda `{sesion, aparato, texto}` a `POST /alexa/turno` y lee `decir`. Un turno libre manda lo que dijiste. «sí» manda «sí». «no» manda «no». Reanudar manda «sigue». Un pedido manda el texto del pedido. Un control manda una frase fija, por ejemplo «saluda» o «pon cara». Un aviso manda «dile a groki que diga».
+En cada turno siguiente, la skill manda `{sesion, aparato, texto}` a `POST /alexa/turno` y lee `decir`. Un turno libre manda lo que dijiste. «sí» manda «sí». «no» manda «no». Reanudar manda «sigue». Un pedido manda el texto del pedido. Un control manda una frase fija, por ejemplo «saluda» o «pon cara». Un aviso manda «dile a groki que diga». El puente rechaza esas frases fijas de control y de aviso con «Eso no lo puedo hacer desde Alexa.»
 
-Si `seguir` es verdadero, Alexa lee `decir` y espera. Si hay silencio, pregunta «¿Qué hago?» Si `confirmar` es verdadero, pregunta «¿Sí o no?» Si `seguir` es falso, lee `decir` y cierra la sesión.
+Si `seguir` es verdadero, Alexa lee `decir` y espera. Si hay silencio, pregunta «¿Sí o no?» cuando `confirmar` es verdadero, y «¿Qué hago?» cuando es falso. Si `seguir` es falso, lee `decir` y cierra la sesión. Si dices solo «gracias», «listo», «chau», «adiós» o «salir», el puente responde «Hasta luego.» y cierra. Si el puente espera un sí o un no, esas despedidas no cierran: cualquier respuesta distinta de «sí» cuenta como no. Si pasan unos 90 segundos sin un turno, el puente olvida esa conversación y la siguiente frase empieza otra.
 
 Pausa, para o cancela cierran la conversación. Alexa no dice nada. Pedir ayuda, o una frase que no se entiende, hace que Alexa pregunte otra vez «¿Qué hago?» Si pides una canción, un cuento, un juego o abrir la actividad, sales de la conversación y empieza eso.
 
 Si el texto pasa de 240 caracteres, oyes «Eso es muy largo. Dilo más corto.» Si el puente no responde, oyes «El puente no me respondió. Di sigue para ver si ya está.»
 
-Fuera de la conversación, «sí» y «no» siguen el cuento, el juego o la actividad. Un pedido fuera de la conversación sigue yendo a `POST /alexa/pedido`.
+Fuera de la conversación, «sí» y «no» siguen el cuento, el juego o la actividad. Si no hay nada abierto, oyes «No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego.» Un pedido fuera de la conversación sigue yendo a `POST /alexa/pedido`.
 
 Deberías oír «¿Qué hago?» al abrir la conversación, y la respuesta de Groki en cada turno.
 
-Pendiente: este repositorio no incluye el puente. La conversación solo funciona si ese servicio atiende `POST /alexa/turno`. Lo que dice Groki lo entrega el puente. Este repositorio no muestra cómo reanudar en el Echo un cuento que se pausó para conversar. Un juego o una actividad pausados al conversar se pueden reanudar después, como cualquier otra pausa guardada.
+Pendiente: este repositorio no incluye el puente. La conversación solo funciona si ese servicio atiende `POST /alexa/turno`. Lo que dice Groki lo entrega el puente. Un juego o una actividad pausados al conversar se pueden reanudar después, como cualquier otra pausa guardada.
 
 ## Pausa de Groki
 
@@ -263,7 +263,7 @@ Objetivo: pausar un juego o una actividad y seguir después, cortar un cuento es
 
 Pausa, parar, cancelar y reanudar en `/alexa-groki` miran primero una conversación abierta. En ese caso, pausa, parar o cancelar cierran la conversación y no guardan pausa. Reanudar manda «sigue» a `POST /alexa/turno`. Si no hay conversación, miran un cuento escrito abierto, luego un juego abierto, luego una espera de actividad, y si no hay nada abierto leen `POST /alexa/pausa` con `accion` `leer` y `aparato` igual a `context.System.device.deviceId`. Esa ruta usa la misma autenticación que `POST /alexa/accion`. El cuerpo no añade campos fuera de `accion`, `aparato` y, al guardar, `pausa`.
 
-Durante un cuento escrito, si dices pausa, para o cancela, la skill pide pausar el cuento, Alexa dice «Dejamos el cuento aquí. Otro día les cuento.» y cierra la sesión. Después ya no se puede reanudar. Mientras el cuento espera tu respuesta, reanudar lo sigue.
+Durante un cuento escrito, si dices pausa, para o cancela, la skill pide pausar el cuento, Alexa dice «Dejamos el cuento aquí. Otro día les cuento.» y cierra la sesión. Después ya no se puede reanudar. Si dices «conversemos», la skill también pide pausar el cuento y abre la conversación. Alexa dice «¿Qué hago?» Mientras el cuento espera tu respuesta, reanudar lo sigue.
 
 Si hay un juego o una espera de actividad y dices pausa, la skill guarda el estado con `accion` `guardar` y cierra la sesión. Si no puede guardar, dice «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» y deja la sesión abierta.
 

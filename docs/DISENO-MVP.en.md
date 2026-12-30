@@ -133,7 +133,7 @@ Control, sleep, wake, and mission use `POST /alexa/accion` on the same website a
 
 Bare «buenos días» in this skill wakes Groki.
 
-During a conversation, those control phrases count as a turn. The detail is in [Groki conversation](#groki-conversation).
+During a conversation, a control, sleep, wake, or mission is not carried out. You hear «Eso no lo puedo hacer desde Alexa.» The detail is in [Groki conversation](#groki-conversation).
 
 If Groki is not connected, you hear «Groki no está conectado.» If the bridge is not configured or fails, you hear «No pude hablar con Groki.»
 
@@ -153,7 +153,7 @@ So that it can also read a story that was already told, add «otra vez», «de n
 
 If you ask for help during the story, Alexa repeats the pause question. If you say pause, stop, or cancel, Alexa cuts the story with «Dejamos el cuento aquí. Otro día les cuento.» After that it cannot be resumed. While the story is waiting for your answer, resume continues it.
 
-If you say «conversemos» or another conversation phrase during the story, the skill asks to pause the story and then opens the conversation. The detail is in [Groki conversation](#groki-conversation).
+If you say «conversemos» or another conversation phrase during the story, the skill asks to pause the story and then opens the conversation. That story can no longer be continued. Alexa does not read the story goodbye: it says «¿Qué hago?» The detail is in [Groki conversation](#groki-conversation).
 
 If the story cannot be read, you hear «No pude leer el cuento.»
 
@@ -176,7 +176,7 @@ The skill sends the text to `POST /alexa/pedido`. If the bridge accepts it, you 
 
 If the notice or the request arrives empty, you hear «Repite el aviso.» or «Repite el pedido.» and the microphone stays open. If the text is longer than 240 characters, you hear «Eso es muy largo para mandarlo a Groki.» If many arrive in a row, you hear «Groki recibió muchos pedidos seguidos. Prueba en un momento.»
 
-You can send a notice or a request during a game or an activity. Once it is sent, Alexa closes the skill and that game or that activity no longer continues on the Echo. During a written story, the notice or the request counts as your answer to the story. During a conversation, the notice or the request counts as a turn on `POST /alexa/turno`. A request sends the request text. A notice sends «dile a groki que diga», without the notice text. You hear the answer on the Echo.
+You can send a notice or a request during a game or an activity. Once it is sent, Alexa closes the skill and that game or that activity no longer continues on the Echo. During a written story, the notice or the request counts as your answer to the story. During a conversation, a request counts as a turn on `POST /alexa/turno` and you hear the answer on the Echo. A notice sends «dile a groki que diga» and the bridge answers «Eso no lo puedo hacer desde Alexa.» For a notice, close the conversation and ask for it outside.
 
 You should hear «Listo, se lo paso a Groki.»
 
@@ -241,21 +241,21 @@ Goal: talk with Groki over several turns from the Echo, with the session open.
 
 With the skill open, say «conversemos», «hablemos», «conversemos con Groki», «hablemos con Groki», «quiero conversar con Groki», or «quiero hablar con Groki». Alexa says «¿Qué hago?» and keeps the microphone open. When it opens, the skill creates the conversation identifier and does not call the bridge.
 
-If a written story, a game, or an activity wait was open, the skill first pauses what is open. For a story, it asks `POST /alexa/cuento` with `accion` `pausar`. For a game or an activity, it saves the pause with `POST /alexa/pausa`. If the pause succeeds, the session stays only on the conversation and you hear «¿Qué hago?» If it cannot be saved, you hear «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» and what was open stays open. If the device is missing, you hear «No pude abrir la conversación.» If a story, a game, or an activity was open, that stays open.
+If a written story, a game, or an activity wait was open, the skill first pauses what is open. For a story, it asks `POST /alexa/cuento` with `accion` `pausar`. The bridge closes that story session, so it can no longer be continued. Alexa does not read «Dejamos el cuento aquí. Otro día les cuento.»: it says «¿Qué hago?» For a game or an activity, it saves the pause with `POST /alexa/pausa` and you can resume it later. If the pause succeeds, the session stays only on the conversation and you hear «¿Qué hago?» If it cannot be saved, you hear «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» and what was open stays open. If the device is missing, you hear «No pude abrir la conversación.» If a story, a game, or an activity was open, that stays open.
 
-On each later turn, the skill sends `{sesion, aparato, texto}` to `POST /alexa/turno` and reads `decir`. A free turn sends what you said. «sí» sends «sí». «no» sends «no». Resume sends «sigue». A request sends the request text. A control sends a fixed phrase, for example «saluda» or «pon cara». A notice sends «dile a groki que diga».
+On each later turn, the skill sends `{sesion, aparato, texto}` to `POST /alexa/turno` and reads `decir`. A free turn sends what you said. «sí» sends «sí». «no» sends «no». Resume sends «sigue». A request sends the request text. A control sends a fixed phrase, for example «saluda» or «pon cara». A notice sends «dile a groki que diga». The bridge refuses those fixed control and notice phrases with «Eso no lo puedo hacer desde Alexa.»
 
-If `seguir` is true, Alexa reads `decir` and waits. If there is silence, it asks «¿Qué hago?» If `confirmar` is true, it asks «¿Sí o no?» If `seguir` is false, it reads `decir` and closes the session.
+If `seguir` is true, Alexa reads `decir` and waits. If there is silence, it asks «¿Sí o no?» when `confirmar` is true, and «¿Qué hago?» when it is false. If `seguir` is false, it reads `decir` and closes the session. If you say only «gracias», «listo», «chau», «adiós», or «salir», the bridge answers «Hasta luego.» and closes. If the bridge is waiting for a yes or a no, those goodbyes do not close: any answer other than «sí» counts as no. If about 90 seconds pass without a turn, the bridge forgets that conversation and the next phrase starts another one.
 
 Pause, stop, or cancel close the conversation. Alexa says nothing. Asking for help, or a phrase that is not understood, makes Alexa ask «¿Qué hago?» again. If you ask for a song, a story, a game, or to open the activity, you leave the conversation and that starts.
 
 If the text is longer than 240 characters, you hear «Eso es muy largo. Dilo más corto.» If the bridge does not answer, you hear «El puente no me respondió. Di sigue para ver si ya está.»
 
-Outside the conversation, «sí» and «no» still follow the story, the game, or the activity. A request outside the conversation still goes to `POST /alexa/pedido`.
+Outside the conversation, «sí» and «no» still follow the story, the game, or the activity. If nothing is open, you hear «No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego.» A request outside the conversation still goes to `POST /alexa/pedido`.
 
 You should hear «¿Qué hago?» when you open the conversation, and Groki's answer on each turn.
 
-Pending: this repository does not include the bridge. Conversation works only if that service handles `POST /alexa/turno`. What Groki says comes from the bridge. This repository does not show how to resume on the Echo a story that was paused to converse. A game or an activity paused to converse can be resumed later, like any other saved pause.
+Pending: this repository does not include the bridge. Conversation works only if that service handles `POST /alexa/turno`. What Groki says comes from the bridge. A game or an activity paused to converse can be resumed later, like any other saved pause.
 
 ## Groki pause
 
@@ -263,7 +263,7 @@ Goal: pause a game or an activity and continue later, cut a written story, or cl
 
 Pause, stop, cancel, and resume on `/alexa-groki` look first at an open conversation. In that case, pause, stop, or cancel close the conversation and do not save a pause. Resume sends «sigue» to `POST /alexa/turno`. If there is no conversation, they look at an open written story, then an open game, then an activity wait, and if nothing is open they read `POST /alexa/pausa` with `accion` `leer` and `aparato` equal to `context.System.device.deviceId`. That route uses the same authentication as `POST /alexa/accion`. The body adds no fields outside `accion`, `aparato`, and, when saving, `pausa`.
 
-During a written story, if you say pause, stop, or cancel, the skill asks to pause the story, Alexa says «Dejamos el cuento aquí. Otro día les cuento.», and the session closes. After that it cannot be resumed. While the story is waiting for your answer, resume continues it.
+During a written story, if you say pause, stop, or cancel, the skill asks to pause the story, Alexa says «Dejamos el cuento aquí. Otro día les cuento.», and the session closes. After that it cannot be resumed. If you say «conversemos», the skill also asks to pause the story and opens the conversation. Alexa says «¿Qué hago?» While the story is waiting for your answer, resume continues it.
 
 If a game or an activity wait is open and you say pause, the skill saves the state with `accion` `guardar` and closes the session. If it cannot save, it says «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.» and leaves the session open.
 

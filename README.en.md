@@ -2,7 +2,7 @@
 
 Talk to your bots from an Amazon Echo. Say "Alexa, dile a Chief qué hay para hoy". Alexa answers "Listo, Chief ya está en eso." The detail arrives later in the bot chat.
 
-This guide is for you if you install or use the Cloudflare service and an Echo. The same service serves two private skills. The bots skill uses the invocation name **Chief** and the `/alexa` path. By default the request goes to Chief. You reach Linxis with the spoken prefix `que Linxis:` or `que Lingxis:`. The Groki skill uses the invocation name **mi groki** and the `/alexa-groki` path. That skill talks only to the Groki bridge: songs with dance, stories, controls, sleep, wake, mission, notices, requests, shared activities, and turn-based games. You can pause a game or an activity and continue later. It does not wake bots.
+This guide is for you if you install or use the Cloudflare service and an Echo. The same service serves two private skills. The bots skill uses the invocation name **Chief** and the `/alexa` path. By default the request goes to Chief. You reach Linxis with the spoken prefix `que Linxis:` or `que Lingxis:`. The Groki skill uses the invocation name **mi groki** and the `/alexa-groki` path. That skill talks only to the Groki bridge: songs with dance, stories, controls, sleep, wake, mission, notices, requests, shared activities, turn-based games, and a conversation of several turns. You can pause a game or an activity and continue later. It does not wake bots.
 
 Spanish version: [README.md](./README.md). Spoken examples stay in Spanish because that is what you say to Alexa. In the bots skill, the Echo still speaks Spanish even when the skill locale is English. The Groki package in this repository only includes `es-ES`.
 
@@ -103,11 +103,11 @@ Secrets do not go in the repository.
 
 Say "Alexa, abre mi groki". Alexa says "Groki aquí. ¿Qué necesitas?" This skill accepts the name `groki`, `groky`, `groqui`, `grokibot`, or "el robot".
 
-If you ask for help, you hear how to ask for a song or a story, a control, bedtime, good morning, mission mode, or a game.
+If you ask for help, you hear how to ask for a song or a story, a control, bedtime, good morning, mission mode, or a game. That help does not name conversation. To converse, use the phrases in [Conversation with Groki](#conversation-with-groki).
 
 If the phrase is not understood, you hear "No te entendí. Pide una canción, un control de Groki, hora de dormir, buenos días, modo misión, o un juego."
 
-If you already built this skill, paste the model from `skill-package-groki/interactionModels/custom/es-ES.json` again and click **Build Model**. Without that model, Alexa does not recognise a notice, a request, an activity, or the new story phrases.
+If you already built this skill, paste the model from `skill-package-groki/interactionModels/custom/es-ES.json` again and click **Build Model**. Without that model, Alexa does not recognise a notice, a request, an activity, the new story phrases, conversation, or "sí" or "no".
 
 This skill does not call any bot webhook. If you say a Chief request, Alexa does not send it to Chief.
 
@@ -122,8 +122,9 @@ With the skill open:
 5. Alexa reads what the bridge returns, keeps the microphone open, and waits for your answer or for silence. Then the story continues.
 6. So that it can also read a story that was already told, add "otra vez", "de nuevo", "repetir", or "repite" when you ask. For example: "pon un cuento de Nemo otra vez". If they have already heard all of them, Alexa asks "Ya les leí los cuentos que tenía. ¿Quieren que repita uno?"
 7. If you ask for help during the story, Alexa repeats the question. If you say pause, stop, or cancel, Alexa cuts the story with "Dejamos el cuento aquí. Otro día les cuento." After that it cannot be resumed. While the story is waiting for your answer, resume continues it.
+8. If you say "conversemos" or another conversation phrase during the story, Alexa pauses the story and starts the conversation. The detail is in [Conversation with Groki](#conversation-with-groki).
 
-Pause, stop, cancel, or resume the audio with the usual Alexa controls. Resume does not ask for dance. If a written story, a game, or an activity is in progress, those controls act on that.
+Pause, stop, cancel, or resume the audio with the usual Alexa controls. Resume does not ask for dance. If a conversation, a written story, a game, or an activity is in progress, those controls act on that.
 
 If the bridge does not answer the audio, you hear "No pude obtener el audio del puente." If the URL is not HTTPS or is not on the same website as the bridge, you hear "Esa URL de audio no es válida." If the written story cannot be read, you hear "No pude leer el cuento."
 
@@ -144,6 +145,8 @@ With the skill open:
 
 Faces it recognises, spoken in Spanish: neutral, feliz or contento, triste, enojado, sorprendido, pensando, guiño, cool, riendo, amor or cariñoso, llorando, confundido, vergüenza or avergonzado, sueño or dormido, seguro, rico, beso, relajado, susto or asustado, tonto or gracioso.
 
+During a conversation, those control phrases count as a turn. The detail is in [Conversation with Groki](#conversation-with-groki).
+
 Bare "buenos días", in this skill, wakes Groki. In the bots skill, "buenos días" still goes to Chief.
 
 If Groki is not connected, you hear "Groki no está conectado." If the bridge is not configured or fails, you hear "No pude hablar con Groki."
@@ -159,7 +162,7 @@ A notice is something Groki says out loud, exactly as you said it. A request is 
 
 If the notice or the request arrives empty, you hear "Repite el aviso." or "Repite el pedido." If the text is too long, you hear "Eso es muy largo para mandarlo a Groki." If many arrive in a row, you hear "Groki recibió muchos pedidos seguidos. Prueba en un momento."
 
-You can send a notice or a request during a game or an activity. Once it is sent, Alexa closes the skill and that game or that activity no longer continues on the Echo. During a written story, the notice or the request counts as your answer to the story.
+You can send a notice or a request during a game or an activity. Once it is sent, Alexa closes the skill and that game or that activity no longer continues on the Echo. During a written story, the notice or the request counts as your answer to the story. During a conversation, the notice or the request counts as a turn: you hear the answer on the Echo. A request sends the request text. A notice sends the phrase "dile a groki que diga", without the notice text.
 
 You should hear "Listo, se lo paso a Groki." after an accepted notice or request.
 
@@ -180,6 +183,8 @@ If you ask for help during a game, Alexa repeats the rules and the game continue
 If Groki is not connected or the bridge fails during a game, you hear the notice and the session stays open.
 
 During a game, "soy…", "respondo…", or "abre la actividad" do not open the activity. They stay in the game.
+
+If you say "conversemos" or another conversation phrase during the game, Alexa saves the game and starts the conversation. The detail is in [Conversation with Groki](#conversation-with-groki).
 
 To pause the game, say pause. If it is saved, you hear "En pausa." Then you can open the skill again and say resume. Alexa repeats the question, the clue, or "¿Seguimos?"
 
@@ -238,11 +243,49 @@ If you try to answer without opening the activity, you hear "Primero hay que abr
 
 While it waits, asking for help or saying something that is not understood repeats "Di respondo…" or "Di soy…".
 
+If you say "conversemos" or another conversation phrase while the activity is waiting, Alexa saves that wait and starts the conversation. The detail is in [Conversation with Groki](#conversation-with-groki).
+
 To pause the activity, say pause. If it is saved, you hear "En pausa." Resume returns to the wait if the activity is still open.
 
 You should hear what the bridge says. If it waits, you should hear "Di respondo y luego tu respuesta." or "Di soy y luego tu nombre."
 
 Pending: this repository does not include the activity text. What you hear comes from the bridge.
+
+### Conversation with Groki
+
+Goal: talk with Groki over several turns from the Echo.
+
+With the skill open:
+
+1. Say "conversemos", "hablemos", "conversemos con Groki", "hablemos con Groki", "quiero conversar con Groki", or "quiero hablar con Groki".
+2. Alexa says "¿Qué hago?" and keeps the microphone open.
+3. Say your phrase. Alexa reads what Groki answers. If the conversation continues, it waits for the next turn.
+4. If Groki asks for a confirmation, say "sí" or "no". If you say nothing, Alexa asks "¿Sí o no?"
+5. If you say nothing on a normal turn, Alexa asks "¿Qué hago?" again.
+6. To close, say pause, stop, or cancel. Alexa closes the skill. The conversation also closes when Groki treats the turn as finished.
+
+If a written story, a game, or an activity was open, Alexa first pauses what is open and then starts the conversation. For a game or an activity, that pause is saved. For a story, Alexa asks to pause the story. If the pause succeeds, you hear "¿Qué hago?"
+
+If the pause cannot be saved, you hear "No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar." The story, the game, or the activity stays open.
+
+If Alexa cannot open the conversation, you hear "No pude abrir la conversación." If a story, a game, or an activity was open, that stays open.
+
+During the conversation:
+
+- "sí" or "no" counts as your answer to Groki.
+- Resume sends "sigue" to Groki.
+- Asking for help, or saying something that is not understood, makes Alexa ask "¿Qué hago?" again.
+- A control counts as a turn. For example, greeting sends "saluda". Asking for a face sends "pon cara".
+- A notice or a request counts as a turn. A request sends the request text. A notice sends "dile a groki que diga". You hear the answer on the Echo.
+- If you ask for a song, a story, a game, or to open the activity, you leave the conversation and that starts.
+
+If your phrase is longer than 240 characters, you hear "Eso es muy largo. Dilo más corto." and the microphone stays open. If the bridge does not answer, you hear "El puente no me respondió. Di sigue para ver si ya está."
+
+Outside the conversation, "sí" and "no" still follow the story, the game, or the activity.
+
+You should hear "¿Qué hago?" when you open the conversation, and Groki's answer on each turn.
+
+Pending: this repository does not include the bridge. Conversation works only if that service handles the turns. What Groki says comes from the bridge. This repository does not show how to resume on the Echo a story that was paused to converse. A game or an activity paused to converse can be resumed later, like any other saved pause.
 
 ### Pause and resume
 
@@ -253,11 +296,13 @@ Pending: this repository does not include the activity text. What you hear comes
 
 During a written story, if you say pause, stop, or cancel, Alexa cuts the story. After that it cannot be resumed. While the story is waiting for your answer, resume continues it.
 
-If there is no story, game, activity, or saved pause, pause, stop, and cancel stop the audio.
+During a conversation, pause, stop, and cancel close the conversation. They do not save the conversation. Resume, with the conversation open, sends "sigue" to Groki.
+
+If there is no conversation, story, game, activity, or saved pause, pause, stop, and cancel stop the audio.
 
 You should hear "En pausa." when you pause a game or an activity, and the question or the wait when you resume.
 
-Pending: this repository does not include the robot bridge. Songs, controls, games, notices, requests, activities, written stories, and pause work only if that service answers at `ROBOT_BRIDGE_URL`.
+Pending: this repository does not include the robot bridge. Songs, controls, games, notices, requests, activities, written stories, conversation, and pause work only if that service answers at `ROBOT_BRIDGE_URL`.
 
 ## Robot audio
 
@@ -308,6 +353,7 @@ Cloudflare preview: `cp .dev.vars.example .dev.vars` and `npm run dev:worker`. I
 - It does not implement the Bluetooth fallback with a phone.
 - The Groki skill does not wake bots or send requests to Chief or Linxis.
 - It does not include the robot bridge.
+- It does not listen continuously without the "Alexa" wake word. Groki conversation uses the open microphone of each turn.
 
 ## License
 

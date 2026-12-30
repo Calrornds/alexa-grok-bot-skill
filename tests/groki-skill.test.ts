@@ -1652,6 +1652,89 @@ describe("CAL-1327 saved pause lookup", () => {
     );
   });
 
+  it("ending a game that closes the session does not wait for the pause delete", async () => {
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pending: Promise<unknown>[] = [];
+    let holdDeletes = false;
+    let deleted = false;
+    await withFetch(
+      async (input, init) => {
+        if (String(input) === PAUSA_URL) {
+          const body = JSON.parse(String(init?.body)) as { accion: string };
+          if (body.accion === "borrar") {
+            if (holdDeletes) await held;
+            deleted = true;
+            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          }
+          return new Response(JSON.stringify({ ok: true, pausa: null }), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+      async () => {
+        const startRes = await handleHttpRequest(
+          new Request("http://127.0.0.1/alexa-groki", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(
+              grokiEnvelope({
+                intentName: "GrokiCaptureIntent",
+                query: "juguemos trivia",
+                deviceId: DEVICE,
+              }),
+            ),
+          }),
+          testConfig(),
+        );
+        const start = (await startRes.json()) as {
+          sessionAttributes?: Record<string, unknown>;
+        };
+        holdDeletes = true;
+        deleted = false;
+        const endedPromise = handleHttpRequest(
+          new Request("http://127.0.0.1/alexa-groki", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(
+              grokiEnvelope({
+                intentName: "GrokiCaptureIntent",
+                query: "para",
+                attributes: start.sessionAttributes,
+                deviceId: DEVICE,
+              }),
+            ),
+          }),
+          testConfig(),
+          (promise) => {
+            pending.push(promise);
+          },
+        );
+        const timedOut = await Promise.race([
+          endedPromise.then(() => false),
+          new Promise<boolean>((resolve) => {
+            setTimeout(() => resolve(true), 400);
+          }),
+        ]);
+        expect(timedOut).toBe(false);
+        const ended = (await endedPromise) as Response;
+        const json = (await ended.json()) as {
+          response: { shouldEndSession?: boolean; outputSpeech?: { text?: string } };
+        };
+        expect(json.response.shouldEndSession).toBe(true);
+        expect(speechText(json)).toMatch(/Puntaje:/);
+        expect(pending).toHaveLength(1);
+        expect(deleted).toBe(false);
+        release?.();
+        await Promise.all(pending);
+        expect(deleted).toBe(true);
+      },
+    );
+  });
+
   it("waitUntil lets a pause delete finish after the reply", async () => {
     let release: (() => void) | undefined;
     const held = new Promise<void>((resolve) => {

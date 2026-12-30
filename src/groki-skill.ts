@@ -763,7 +763,7 @@ async function forgetPausaIfGameEnded(
       envelope,
       waitUntil,
       remainingBudgetMs(deadline),
-      false,
+      true,
     );
   }
   return ended;
@@ -807,15 +807,10 @@ function resumeGameEnvelope(state: GrokiJuegoState): SkillEnvelope {
 }
 
 function closeActividadSession(result: GrokiActividadResult): SkillEnvelope {
-  const spoken = speakActividad(result);
-  return {
-    version: "1.0",
-    response: {
-      outputSpeech: spoken.response.outputSpeech,
-      shouldEndSession: true,
-      directives: spoken.response.directives,
-    },
-  };
+  if (result.ok) {
+    return speechSkillResponse(result.decir, { endSession: true });
+  }
+  return speakActividad(result);
 }
 
 async function finishSavedActividad(

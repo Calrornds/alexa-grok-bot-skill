@@ -1052,6 +1052,8 @@ describe("CAL-1327 activity pause", () => {
             }),
           );
           expect(ended.json.response.shouldEndSession).toBe(true);
+          expect(speechText(ended.json)).toBe("Sigue abierta.");
+          expect(speechText(ended.json)).not.toContain(ASK_RESPUESTA);
           expect(ended.json.response.reprompt).toBeUndefined();
           expect(ended.json.sessionAttributes?.grokiActividadEspera).toBeUndefined();
           expect(
@@ -1065,6 +1067,31 @@ describe("CAL-1327 activity pause", () => {
         },
       );
     }
+  });
+
+  it("Stop of an open activity speaks salir decir without asking for the name", async () => {
+    const store = pausaStore();
+    await withFetch(
+      async (input, init) =>
+        store.handle(
+          input,
+          init,
+          estadoOnly("perfil_desconocido", "No encontré ese nombre."),
+        ),
+      async () => {
+        const ended = await postGroki(
+          grokiEnvelope({
+            intentName: "AMAZON.StopIntent",
+            attributes: { grokiActividadEspera: "nombre" },
+            deviceId: DEVICE,
+          }),
+        );
+        expect(ended.json.response.shouldEndSession).toBe(true);
+        expect(speechText(ended.json)).toBe("No encontré ese nombre.");
+        expect(speechText(ended.json)).not.toContain(ASK_NOMBRE);
+        expect(ended.json.response.reprompt).toBeUndefined();
+      },
+    );
   });
 
   it("perfil_desconocido keeps the pause until the activity is open", async () => {

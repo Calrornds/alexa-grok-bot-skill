@@ -243,11 +243,13 @@ If you try to answer without opening the activity, you hear "Primero hay que abr
 
 While it waits, asking for help or saying something that is not understood repeats "Di respondo…" or "Di soy…".
 
+If you say "para" or "cancela" while the activity is waiting, you leave the activity. You hear only what the bridge answers and Alexa closes the skill. If Groki is not connected, you hear "Groki no está conectado." If many requests arrive in a row, you hear "Groki recibió muchos pedidos seguidos. Prueba en un momento." If the bridge fails, you hear "No pude hablar con Groki."
+
 If you say "conversemos" or another conversation phrase while the activity is waiting, Alexa saves that wait and starts the conversation. The detail is in [Conversation with Groki](#conversation-with-groki).
 
 To pause the activity, say pause. If it is saved, you hear "En pausa." Resume returns to the wait if the activity is still open.
 
-You should hear what the bridge says. If it waits, you should hear "Di respondo y luego tu respuesta." or "Di soy y luego tu nombre."
+You should hear what the bridge says. If it waits, you should hear "Di respondo y luego tu respuesta." or "Di soy y luego tu nombre." If you say "para" or "cancela", you hear only what the bridge says.
 
 Pending: this repository does not include the activity text. What you hear comes from the bridge.
 
@@ -292,7 +294,7 @@ Pending: this repository does not include the bridge. Conversation works only if
 1. During a game or an activity, say pause. If it is saved, you hear "En pausa."
 2. If it cannot be saved, you hear "No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar."
 3. Open the skill again and say resume. In a game, Alexa repeats the question, the clue, or "¿Seguimos?" In an activity, it returns to the wait if the activity is still open.
-4. If you want to end it instead of continuing, open the skill and say stop or cancel. In a game you hear the score.
+4. If you want to end it instead of continuing, open the skill and say stop or cancel. In a game you hear the score. In an activity you hear only what the bridge answers, and Alexa closes.
 
 During a written story, if you say pause, stop, or cancel, Alexa cuts the story. After that it cannot be resumed. If you say "conversemos", Alexa also cuts the story and starts the conversation. While the story is waiting for your answer, resume continues it.
 

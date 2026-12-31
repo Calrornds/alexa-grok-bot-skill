@@ -243,11 +243,13 @@ Si intentas responder sin abrir la actividad, oyes «Primero hay que abrir la ac
 
 Mientras espera, pedir ayuda o decir algo que no se entiende repite «Di respondo…» o «Di soy…».
 
+Si dices para o cancela mientras la actividad espera, sales de la actividad. Oyes solo lo que responde el puente y Alexa cierra la skill. Si Groki no está conectado, oyes «Groki no está conectado.» Si llegan muchos pedidos seguidos, oyes «Groki recibió muchos pedidos seguidos. Prueba en un momento.» Si el puente falla, oyes «No pude hablar con Groki.»
+
 Si dices «conversemos» u otra frase de conversación mientras la actividad espera, Alexa guarda esa espera y empieza la conversación. El detalle está en [Conversación con Groki](#conversación-con-groki).
 
 Para pausar la actividad, di pausa. Si se guarda, oyes «En pausa.» Reanudar vuelve a la espera si la actividad sigue abierta.
 
-Deberías oír lo que dice el puente. Si espera, deberías oír «Di respondo y luego tu respuesta.» o «Di soy y luego tu nombre.»
+Deberías oír lo que dice el puente. Si espera, deberías oír «Di respondo y luego tu respuesta.» o «Di soy y luego tu nombre.» Si dices para o cancela, oyes solo lo que dice el puente.
 
 Pendiente: este repositorio no incluye el texto de la actividad. Lo que oyes lo entrega el puente.
 
@@ -292,7 +294,7 @@ Pendiente: este repositorio no incluye el puente. La conversación solo funciona
 1. Durante un juego o una actividad, di pausa. Si se guarda, oyes «En pausa.»
 2. Si no se puede guardar, oyes «No pude guardar la pausa. Seguimos aquí. Di «para» si quieres terminar.»
 3. Abre la skill otra vez y di reanudar. En un juego, Alexa repite la pregunta, la pista o «¿Seguimos?» En una actividad, vuelve a la espera si sigue abierta.
-4. Si en vez de seguir quieres terminarlo, abre la skill y di para o cancela. En un juego oyes el puntaje.
+4. Si en vez de seguir quieres terminarlo, abre la skill y di para o cancela. En un juego oyes el puntaje. En una actividad oyes solo lo que responde el puente, y Alexa cierra.
 
 Durante un cuento escrito, si dices pausa, para o cancela, Alexa corta el cuento. Después ya no se puede reanudar. Si dices «conversemos», Alexa también corta el cuento y empieza la conversación. Mientras el cuento espera tu respuesta, reanudar lo sigue.
 
